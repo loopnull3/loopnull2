@@ -52,6 +52,15 @@ public:
         return use_descriptor_buffer;
     }
 
+    [[nodiscard]] bool HasRejectedTexelBuffer() const noexcept {
+        return rejected_texel_buffer;
+    }
+
+    void RejectTexelBuffer() {
+        rejected_texel_buffer = true;
+        AddTexelBuffer(VK_NULL_HANDLE);
+    }
+
     void TickFrame();
     void Acquire(Scheduler& scheduler, size_t required_entries = 0,
                  bool use_descriptor_buffer_ = false);
@@ -124,6 +133,7 @@ private:
     const size_t maximum_frame_payload_size;
     const bool supports_descriptor_buffer;
     bool use_descriptor_buffer{false};
+    bool rejected_texel_buffer{};
     size_t frame_index{0};
     DescriptorUpdateEntry* payload_cursor = nullptr;
     DescriptorUpdateEntry* payload_start = nullptr;
