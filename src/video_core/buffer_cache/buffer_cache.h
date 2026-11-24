@@ -3077,9 +3077,6 @@ void BufferCache<P>::DownloadBufferMemory(Buffer& buffer, DAddr device_addr, u64
 template <class P>
 void BufferCache<P>::DeleteBuffer(BufferId buffer_id, bool do_not_mark) {
     ++buffer_deletions;
-    if constexpr (requires { runtime.OnBufferDeleted(slot_buffers[buffer_id]); }) {
-        runtime.OnBufferDeleted(slot_buffers[buffer_id]);
-    }
     read_trapped_ranges.Subtract(slot_buffers[buffer_id].CpuAddr(),
                                  slot_buffers[buffer_id].SizeBytes());
     cpu_read_ranges.Subtract(slot_buffers[buffer_id].CpuAddr(), slot_buffers[buffer_id].SizeBytes());
@@ -3128,8 +3125,15 @@ void BufferCache<P>::DeleteBuffer(BufferId buffer_id, bool do_not_mark) {
         inline_buffer_id = NULL_BUFFER_ID;
     }
 
+    // A sparse alias may still read this buffer's memory: the runtime keeps it until a later tick.
+    bool sparse_source = false;
+    if constexpr (requires { runtime.RetireBufferIfSparseSource(slot_buffers[buffer_id]); }) {
+        sparse_source = runtime.RetireBufferIfSparseSource(slot_buffers[buffer_id]);
+    }
 #ifdef YUZU_LEGACY
-    if (!do_not_mark || !immediately_free)
+    if (!sparse_source && (!do_not_mark || !immediately_free))
+#else
+    if (!sparse_source)
 #endif
         delayed_destruction_ring.Push(std::move(slot_buffers[buffer_id]));
 
