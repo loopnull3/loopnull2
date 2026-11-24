@@ -7,6 +7,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <deque>
 #include <limits>
 #include <map>
@@ -15,6 +16,7 @@
 #include <string_view>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <type_traits>
 // TODO: find out which don't require stable iters
 #include <unordered_map>
@@ -482,6 +484,7 @@ private:
     [[nodiscard]] bool IsDownloadable(const ImageBase& image) const noexcept;
 
     void RefreshContents(Image& image, ImageId image_id);
+    void NoteHostOutOfMemory(std::string_view operation, GPUVAddr gpu_addr, u64 size_bytes);
 
     /// Debug knob 1: the bytes guest memory holds for each layer of a cube or a small array as
     /// it is uploaded.
@@ -760,6 +763,9 @@ private:
 
     Common::ScratchBuffer<u8> swizzle_data_buffer;
     Common::ScratchBuffer<u8> unswizzle_data_buffer;
+    u64 host_oom_retry_frame{};
+    u64 host_oom_failures{};
+    std::chrono::steady_clock::time_point host_oom_log_time{};
     Tegra::Texture::UnswizzleWorker unswizzle_worker;
 
     u64 modification_tick = 0;
