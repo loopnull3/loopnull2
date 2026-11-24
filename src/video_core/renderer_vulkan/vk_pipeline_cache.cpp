@@ -26,6 +26,7 @@
 #include "common/scope_exit.h"
 #include "common/fs/fs.h"
 #include "common/fs/path_util.h"
+#include "common/memory_detect.h"
 #include "common/thread.h"
 #include "common/thread_worker.h"
 #include "core/core.h"
@@ -1525,6 +1526,20 @@ void PipelineCache::QueueVulkanPipelineCacheFlush() {
     if (last_flush.time_since_epoch().count() != 0 && now - last_flush < interval) {
         return;
     }
+    // A save reads the whole cache into new memory and then into the file cache, which pushes the
+    // game's pages out (or has Android kill the app) when RAM is short. Put off: the next try is an
+    // interval away, and the exit save still writes everything.
+#ifdef __ANDROID__
+    constexpr u64 save_headroom = u64{512} << 20;
+#else
+    constexpr u64 save_headroom = u64{4} << 30;
+#endif
+    const u64 free_ram = Common::GetAvailablePhysicalMemory();
+    if (free_ram != 0 &&
+        free_ram < u64{last_cache_size.load(std::memory_order_relaxed)} * 2 + save_headroom) {
+        last_flush = now;
+        return;
+    }
     if (flush_in_flight.exchange(true, std::memory_order_acq_rel)) {
         return;
     }
@@ -2521,6 +2536,15 @@ ComputePipelineCacheEntry PipelineCache::CreateComputePipeline(
 void PipelineCache::SerializeVulkanPipelineCache(const std::filesystem::path& filename,
                                                  const vk::PipelineCache& pipeline_cache,
                                                  u32 cache_version) {
+    size_t cache_size = 0;
+    if (pipeline_cache) {
+        pipeline_cache.Read(&cache_size, nullptr);
+        // A boot that finds every pipeline in the cache counts as many builds as one that makes
+        // them, and would write the same file again.
+        if (cache_size == saved_cache_size.load(std::memory_order_relaxed)) {
+            return;
+        }
+    }
     // Written beside the cache and renamed over it: the emulator stopped mid-write left the cache
     // empty, and every later boot failed to read it.
     auto temporary = filename;
@@ -2536,10 +2560,8 @@ void PipelineCache::SerializeVulkanPipelineCache(const std::filesystem::path& fi
         file.write(VULKAN_CACHE_MAGIC_NUMBER.data(), VULKAN_CACHE_MAGIC_NUMBER.size())
             .write(reinterpret_cast<const char*>(&cache_version), sizeof(cache_version));
 
-        size_t cache_size = 0;
         std::vector<char> cache_data;
         if (pipeline_cache) {
-            pipeline_cache.Read(&cache_size, nullptr);
             cache_data.resize(cache_size);
             pipeline_cache.Read(&cache_size, cache_data.data());
         }
@@ -2562,6 +2584,7 @@ void PipelineCache::SerializeVulkanPipelineCache(const std::filesystem::path& fi
         std::filesystem::remove(temporary, error);
         return;
     }
+    saved_cache_size.store(cache_size, std::memory_order_relaxed);
 
     LOG_INFO(Render_Vulkan, "Vulkan driver pipelines cached at: {}",
              Common::FS::PathToUTF8String(filename));
@@ -2578,6 +2601,8 @@ vk::PipelineCache PipelineCache::LoadVulkanPipelineCache(const std::filesystem::
             .pInitialData = data};
         return device.GetLogical().CreatePipelineCache(pipeline_cache_ci);
     };
+    // Another title's file may have been the last one read or written.
+    saved_cache_size.store(~size_t{0}, std::memory_order_relaxed);
     try {
         std::ifstream file(filename, std::ios::binary | std::ios::ate);
         if (!file.is_open()) {
@@ -2625,7 +2650,10 @@ vk::PipelineCache PipelineCache::LoadVulkanPipelineCache(const std::filesystem::
                  "Loaded Vulkan driver pipeline cache: {}", Common::FS::PathToUTF8String(filename));
 
         try {
-            return create_pipeline_cache(cache_size, cache_data.data());
+            vk::PipelineCache loaded = create_pipeline_cache(cache_size, cache_data.data());
+            saved_cache_size.store(cache_size, std::memory_order_relaxed);
+            last_cache_size.store(cache_size, std::memory_order_relaxed);
+            return loaded;
         } catch (const vk::Exception& e) {
             // The blob came from another driver or driver version (e.g. switching between
             // MoltenVK and KosmicKrisp on macOS): the driver rejects it. Start empty instead of

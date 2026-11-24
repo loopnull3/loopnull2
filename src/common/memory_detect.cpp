@@ -17,6 +17,8 @@
 #endif
 #endif
 
+#include <cstdio>
+
 #include "common/memory_detect.h"
 
 namespace Common {
@@ -67,6 +69,38 @@ static MemoryInfo Detect() {
 const MemoryInfo& GetMemInfo() {
     static MemoryInfo mem_info = Detect();
     return mem_info;
+}
+
+u64 GetAvailablePhysicalMemory() {
+#ifdef _WIN32
+    MEMORYSTATUSEX memorystatus;
+    memorystatus.dwLength = sizeof(memorystatus);
+    if (!GlobalMemoryStatusEx(&memorystatus)) {
+        return 0;
+    }
+    return memorystatus.ullAvailPhys;
+#elif defined(__linux__)
+    if (std::FILE* const meminfo = std::fopen("/proc/meminfo", "r")) {
+        char line[128];
+        unsigned long long kib{};
+        bool found = false;
+        while (!found && std::fgets(line, sizeof(line), meminfo) != nullptr) {
+            found = std::sscanf(line, "MemAvailable: %llu kB", &kib) == 1;
+        }
+        std::fclose(meminfo);
+        if (found) {
+            return u64{kib} << 10;
+        }
+    }
+    // No MemAvailable before Linux 3.14: free memory alone, which leaves out the page cache.
+    struct sysinfo info;
+    if (sysinfo(&info) != 0) {
+        return 0;
+    }
+    return u64{info.freeram} * info.mem_unit;
+#else
+    return 0;
+#endif
 }
 
 } // namespace Common

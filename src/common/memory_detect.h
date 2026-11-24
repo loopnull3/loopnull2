@@ -18,4 +18,8 @@ struct MemoryInfo {
  */
 [[nodiscard]] const MemoryInfo& GetMemInfo();
 
+/// Physical memory the system can give out now without swapping, in bytes (Linux and Android:
+/// MemAvailable, which counts reclaimable page cache); 0 when unknown.
+[[nodiscard]] u64 GetAvailablePhysicalMemory();
+
 } // namespace Common
