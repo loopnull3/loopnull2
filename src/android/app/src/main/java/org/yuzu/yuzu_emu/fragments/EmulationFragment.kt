@@ -1216,7 +1216,7 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
                 container,
                 ShortSetting.RENDERER_SPEED_LIMIT,
                 minValue = 0,
-                maxValue = 400,
+                maxValue = 1000,
                 units = "%",
             )
 
