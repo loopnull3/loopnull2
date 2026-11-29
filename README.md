@@ -344,7 +344,11 @@ Switch 2's keys. LoopNative keeps the two side by side, from your own consoles:
   parts are fields and which are noise, the rows of fields (rows of noise, where hashes, keys
   and signatures are, are not written out), where the file's own size and title ids stand,
   which hashes of its own blocks the header holds and where, and which known magics are in the
-  clear. Three files are checked: the first, the smallest and the largest of up to 8 MiB.
+  clear. Three files are checked: the first, the smallest and the largest of up to 8 MiB. The
+  first log of such a file shows sixteen bytes in the clear (`NHR0`, a number, zeros) and noise
+  from there on, so the header is under a key: each installed header key is now tried over it,
+  and an NCA's header under its key is mostly zeros (`the header opens with` or `the header
+  under the installed header keys` in the log).
 - **QLaunch** boots the Switch 2's home menu when its firmware is installed, else the Switch's.
   With both, the applet list has an entry for each.
 - The home menu's own applets are looked for under `04`, a Switch 2 program is told its own

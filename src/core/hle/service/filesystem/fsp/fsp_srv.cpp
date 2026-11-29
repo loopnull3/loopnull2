@@ -51,6 +51,37 @@
 
 namespace Service::FileSystem {
 
+namespace {
+
+// The space a save data's file system answers with: its own, where its size is recorded (an
+// account's save data by its size file, a cache storage by what it was created with).
+SizeGetter SaveDataSizeGetter(const FileSystemController& fsc, FileSys::StorageId id,
+                              FileSys::VirtualDir dir,
+                              std::shared_ptr<SaveDataController> controller,
+                              const FileSys::SaveDataAttribute& attribute, u64 current_program) {
+    const u64 title = attribute.program_id != 0 ? attribute.program_id : current_program;
+    std::function<u64()> size_of;
+    switch (attribute.type) {
+    case FileSys::SaveDataType::Account:
+        size_of = [controller, title, user = attribute.user_id] {
+            return controller->ReadSaveDataSize(FileSys::SaveDataType::Account, title, user).normal;
+        };
+        break;
+    case FileSys::SaveDataType::Cache:
+        size_of = [controller, title, index = attribute.index] {
+            return controller->ReadCacheStorageSize(title, index).normal;
+        };
+        break;
+    default:
+        break;
+    }
+    return SizeGetter::ForSaveData(fsc, id, std::move(dir), std::move(size_of),
+                                   fmt::format("save data of type {}, index {}",
+                                               static_cast<u8>(attribute.type), attribute.index));
+}
+
+} // Anonymous namespace
+
 FSP_SRV::FSP_SRV(Core::System& system_)
     : ServiceFramework{system_, "fsp-srv"}, fsc{system.GetFileSystemController()},
       content_provider{system.GetContentProvider()}, reporter{system.GetReporter()} {
@@ -305,8 +336,9 @@ Result FSP_SRV::OpenSaveDataFileSystem(OutInterface<IFileSystem> out_interface,
         break;
     }
 
-    *out_interface =
-        std::make_shared<IFileSystem>(system, std::move(dir), SizeGetter::FromStorageId(fsc, id));
+    auto size_getter =
+        SaveDataSizeGetter(fsc, id, dir, save_data_controller, attribute, program_id);
+    *out_interface = std::make_shared<IFileSystem>(system, std::move(dir), std::move(size_getter));
 
     R_SUCCEED();
 }

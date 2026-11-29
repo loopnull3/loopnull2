@@ -158,11 +158,117 @@ char ClassOf(std::span<const u8> bytes) {
     return share >= 0.85 ? '#' : share <= 0.45 ? '.' : ':';
 }
 
+// The rows of sixteen bytes that hold fields, written out; runs of zero rows and of noise rows
+// (hashes, keys and signatures look so) are only named.
+void WriteRows(std::span<const u8> bytes, std::string_view label, std::vector<std::string>& lines) {
+    std::string rows;
+    size_t written = 0;
+    size_t run_start = 0;
+    char run_kind = 0;
+    const auto end_run = [&](size_t end) {
+        if (run_kind != 0) {
+            rows += fmt::format("{:03x}-{:03x} {}; ", run_start, end,
+                                run_kind == '0' ? "zero" : "noise");
+            run_kind = 0;
+        }
+    };
+    const size_t rows_end = bytes.size() / 0x10 * 0x10;
+    for (size_t offset = 0; offset < rows_end && written < 128; offset += 0x10) {
+        const auto row = bytes.subspan(offset, 0x10);
+        const auto zeros = std::ranges::count(row, u8{0});
+        std::array<u8, 0x10> sorted{};
+        std::ranges::copy(row, sorted.begin());
+        std::ranges::sort(sorted);
+        const auto distinct = std::ranges::unique(sorted).begin() - sorted.begin();
+        const char kind = zeros == 0x10 ? '0' : zeros <= 1 && distinct >= 13 ? '#' : 'r';
+        if (kind != 'r') {
+            if (run_kind != kind) {
+                end_run(offset);
+                run_start = offset;
+                run_kind = kind;
+            }
+            continue;
+        }
+        end_run(offset);
+        rows += fmt::format("{:03x}:", offset);
+        for (size_t i = 0; i < 0x10; ++i) {
+            rows += fmt::format("{}{:02x}", i % 4 == 0 ? " " : "", row[i]);
+        }
+        rows += "; ";
+        if (++written % 8 == 0) {
+            lines.push_back(fmt::format("layout: {} {}", label, rows));
+            rows.clear();
+        }
+    }
+    end_run(rows_end);
+    if (!rows.empty()) {
+        lines.push_back(fmt::format("layout: {} {}", label, rows));
+    }
+}
+
+// Whether an installed header key opens the header: under the right key an NCA's header is
+// mostly zero bytes, under any other it stays noise (about one zero in 256 bytes). The ways a
+// header could be under the key: an NCA's own (sectors of 0x200 numbered from the file's start),
+// sectors numbered from the header's, and both again from the byte after the sixteen in the clear.
+void TryHeaderKeys(std::span<const u8> header, std::span<const KeySet> key_sets,
+                   std::vector<std::string>& lines) {
+    if (header.size() < HeaderSize) {
+        return;
+    }
+    struct Way {
+        size_t begin;
+        size_t first_sector;
+        std::string_view name;
+    };
+    constexpr std::array<Way, 4> Ways{{
+        {0x200, 1, "an NCA's sectors"},
+        {0x200, 0, "sectors numbered from the header"},
+        {0x210, 1, "an NCA's sectors, from 0x210"},
+        {0x210, 0, "sectors numbered from 0x210"},
+    }};
+    std::vector<Core::Crypto::Key256> tried;
+    std::string summary;
+    for (const KeySet& set : key_sets) {
+        if (!set.keys->HasKey(Core::Crypto::S256KeyType::Header)) {
+            summary += fmt::format(" {} has no header key;", set.name);
+            continue;
+        }
+        const auto key = set.keys->GetKey(Core::Crypto::S256KeyType::Header);
+        if (std::ranges::find(tried, key) != tried.end()) {
+            summary += fmt::format(" {} has the same header key;", set.name);
+            continue;
+        }
+        tried.push_back(key);
+        for (const Way& way : Ways) {
+            const size_t size = (header.size() - way.begin) / 0x200 * 0x200;
+            std::vector<u8> opened(size);
+            Core::Crypto::AESCipher<Core::Crypto::Key256> cipher(key, Core::Crypto::Mode::XTS);
+            cipher.XTSTranscode(header.data() + way.begin, size, opened.data(), way.first_sector,
+                                0x200, Core::Crypto::Op::Decrypt);
+            // The first sixteen bytes of the header are not under the key in any case.
+            const std::span<const u8> body{opened.data() + 0x10, opened.size() - 0x10};
+            const auto zeros = std::ranges::count(body, u8{0});
+            summary += fmt::format(" {} as {}: {} zero bytes of {:#x};", set.name, way.name, zeros,
+                                   body.size());
+            if (zeros >= static_cast<std::ptrdiff_t>(body.size() / 16)) {
+                lines.push_back(fmt::format("layout: the header opens with the header key of {} "
+                                            "as {} ({} zero bytes of {:#x}); its rows follow, "
+                                            "from {:#x}",
+                                            set.name, way.name, zeros, body.size(), way.begin));
+                WriteRows(opened, "opened rows", lines);
+            }
+        }
+    }
+    lines.push_back(fmt::format("layout: the header under the installed header keys:{}",
+                                summary.empty() ? " none installed" : summary));
+}
+
 // How a file of a format that nothing describes is laid out, from the file alone: which parts
 // are fields and which noise, the rows of fields (rows of noise, where hashes, keys and
 // signatures are, are not written out), where its own size and title ids stand, which hashes of
 // its own blocks it holds and where, and which known magics are in the clear.
-void DescribeLayout(const VirtualFile& file, std::vector<std::string>& lines) {
+void DescribeLayout(const VirtualFile& file, std::span<const KeySet> key_sets,
+                    std::vector<std::string>& lines) {
     constexpr size_t HeadSize = 0x4000;
     constexpr u64 WholeLimit = 8 * 1024 * 1024;
     constexpr u64 ScanLimit = 1024 * 1024;
@@ -203,49 +309,11 @@ void DescribeLayout(const VirtualFile& file, std::vector<std::string>& lines) {
                                 map.empty() ? "none" : map, samples.empty() ? " none" : samples));
 
     // The rows of the header that hold fields.
-    std::string rows;
-    size_t written = 0;
-    size_t run_start = 0;
-    char run_kind = 0;
-    const auto end_run = [&](size_t end) {
-        if (run_kind != 0) {
-            rows += fmt::format("{:03x}-{:03x} {}; ", run_start, end,
-                                run_kind == '0' ? "zero" : "noise");
-            run_kind = 0;
-        }
-    };
-    const size_t rows_end = header.size() / 0x10 * 0x10;
-    for (size_t offset = 0; offset < rows_end && written < 128; offset += 0x10) {
-        const auto row = header.subspan(offset, 0x10);
-        const auto zeros = std::ranges::count(row, u8{0});
-        std::array<u8, 0x10> sorted{};
-        std::ranges::copy(row, sorted.begin());
-        std::ranges::sort(sorted);
-        const auto distinct = std::ranges::unique(sorted).begin() - sorted.begin();
-        const char kind = zeros == 0x10 ? '0' : zeros <= 1 && distinct >= 13 ? '#' : 'r';
-        if (kind != 'r') {
-            if (run_kind != kind) {
-                end_run(offset);
-                run_start = offset;
-                run_kind = kind;
-            }
-            continue;
-        }
-        end_run(offset);
-        rows += fmt::format("{:03x}:", offset);
-        for (size_t i = 0; i < 0x10; ++i) {
-            rows += fmt::format("{}{:02x}", i % 4 == 0 ? " " : "", row[i]);
-        }
-        rows += "; ";
-        if (++written % 8 == 0) {
-            lines.push_back("layout: rows " + rows);
-            rows.clear();
-        }
-    }
-    end_run(rows_end);
-    if (!rows.empty()) {
-        lines.push_back("layout: rows " + rows);
-    }
+    WriteRows(header, "rows", lines);
+
+    // The header under each installed header key: a Switch 2's file has only its first sixteen
+    // bytes in the clear (the magic, a number, zeros), and noise from there on.
+    TryHeaderKeys(header, key_sets, lines);
 
     // Where the file's own size stands, and what reads as a title id.
     const auto offsets_of = [&](std::span<const u8> needle) {
@@ -613,7 +681,7 @@ NcaProbe ProbeNca(const VirtualFile& file) {
 
     if (sections == 0 || (!size_matches && headers_verified == 0)) {
         probe.verdict = "not laid out as an NCA where one has its header";
-        DescribeLayout(file, lines);
+        DescribeLayout(file, key_sets, lines);
     } else if (headers_verified == 0) {
         probe.verdict = fmt::format(
             "header fields read as an NCA's ({}), no file system header verifies",

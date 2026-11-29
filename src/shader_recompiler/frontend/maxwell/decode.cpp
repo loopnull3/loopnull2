@@ -50,4 +50,13 @@ Opcode Decode(u64 insn) {
     return Opcode::NOP;
 }
 
+bool IsInstruction(u64 insn) noexcept {
+#define INST(name, cute, encode) \
+    if (auto const p = MaskValueFromEncoding(encode); (insn & p.first) == p.second) \
+        return true;
+#include "maxwell.inc"
+#undef INST
+    return false;
+}
+
 } // namespace Shader::Maxwell

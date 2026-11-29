@@ -192,6 +192,11 @@ std::atomic<s32> trace_budget{};
 
 // The interfaces a game calls every frame or for every file: they would use the budget up.
 bool IsCalledAllTheTime(std::string_view name) {
+    // A file system's own commands (make, rename, the space left) are few: only its files are
+    // called all the time.
+    if (name == "IFileSystem") {
+        return false;
+    }
     static constexpr std::array<std::string_view, 12> Prefixes{
         "nvdrv",  "hid",   "IHOSBinderDriver", "IAppletResource", "IAudio",       "aud",
         "IFile",  "IStorage", "IDirectory",    "bsd",             "ISystemClock", "ISteadyClock",

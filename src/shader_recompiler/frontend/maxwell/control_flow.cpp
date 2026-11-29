@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <optional>
 #include <string>
 #include <utility>
@@ -13,6 +14,7 @@
 #include <fmt/ranges.h>
 
 #include <ranges>
+#include "common/logging.h"
 #include "shader_recompiler/exception.h"
 #include "shader_recompiler/frontend/maxwell/control_flow.h"
 #include "shader_recompiler/frontend/maxwell/decode.h"
@@ -231,6 +233,8 @@ void CFG::AnalyzeLabel(FunctionId function_id, Label& label) {
     Block* const next{is_last ? nullptr : &*next_it};
     // Insert before the next block
     Block* const block{label.block};
+    current_label = &label;
+    stray_in_label = false;
     // Analyze instructions until it reaches an already visited block or there's a branch
     bool is_branch{false};
     while (!next || pc < next->begin) {
@@ -276,6 +280,10 @@ bool CFG::InspectVisitedBlocks(FunctionId function_id, const Label& label) {
 CFG::AnalysisState CFG::AnalyzeInst(Block* block, FunctionId function_id, Location pc) {
     const Instruction inst{env.ReadInstruction(pc.Offset())};
     const Opcode opcode{Decode(inst.raw)};
+    current_pc = pc;
+    if (opcode == Opcode::NOP && !IsInstruction(inst.raw)) {
+        NoteStrayWord(pc, inst.raw);
+    }
     switch (opcode) {
     case Opcode::BRA:
     case Opcode::JMP:
@@ -444,8 +452,13 @@ CFG::AnalysisState CFG::AnalyzeBRX(Block* block, Location pc, Instruction inst, 
     }
     std::vector<u32> targets;
     targets.reserve(brx_table->num_entries);
+    BranchTable& table{branch_tables.emplace_back()};
+    table.pc = pc;
+    table.cbuf_index = brx_table->cbuf_index;
+    table.cbuf_offset = brx_table->cbuf_offset;
     for (u32 i = 0; i < brx_table->num_entries; ++i) {
         u32 target{env.ReadCbufValue(brx_table->cbuf_index, brx_table->cbuf_offset + i * 4)};
+        table.values.push_back(target);
         if (!is_absolute) {
             target += pc.Offset();
         }
@@ -559,8 +572,63 @@ Block* CFG::AddLabel(Block* block, Stack stack, Location pc, FunctionId function
         .address{pc},
         .block = new_block,
         .stack{std::move(stack)},
+        .origin{current_pc},
+        .has_origin = true,
     });
     return new_block;
+}
+
+void CFG::NoteStrayWord(Location pc, u64 raw) {
+    // Such a word is data past the program's end. Decode makes a NOP of it and the scan goes on
+    // through whatever lies there, so what matters is the instruction that led to it: a branch
+    // (an indirect one has its table here too), or the last instruction of a block that ran on.
+    // Once per label, a few per program and per session. A word of data read as a conditional
+    // instruction makes labels of its own: those are not counted.
+    if (std::exchange(stray_in_label, true) || stray_notes >= 4) {
+        return;
+    }
+    const Label& label{*current_label};
+    std::optional<u64> from;
+    if (label.has_origin) {
+        from = env.ReadInstruction(label.origin.Offset());
+        if (!IsInstruction(*from)) {
+            return;
+        }
+    }
+    static std::atomic<u32> noted{};
+    if (noted.fetch_add(1, std::memory_order_relaxed) >= 32) {
+        return;
+    }
+    ++stray_notes;
+    std::string how;
+    if (pc != label.address) {
+        how = fmt::format("the block from {:#x} ran on into it; the words before it, last first:",
+                          label.address.Offset());
+        Location before{pc};
+        for (int i = 0; i < 4 && before > label.address; ++i) {
+            before = before - 1;
+            how += fmt::format(" {:#018x}", env.ReadInstruction(before.Offset()));
+        }
+    } else if (!from) {
+        how = "a function starts there";
+    } else {
+        how = fmt::format("the {} at {:#x} ({:#018x}) goes there", NameOf(Decode(*from)),
+                          label.origin.Offset(), *from);
+        for (const BranchTable& table : branch_tables) {
+            if (table.pc != label.origin) {
+                continue;
+            }
+            how += fmt::format("; its table of {} entries is at {:#x} of constant buffer {}:",
+                               table.values.size(), table.cbuf_offset, table.cbuf_index);
+            for (size_t i = 0; i < table.values.size() && i < 24; ++i) {
+                how += fmt::format(" {:#x}", table.values[i]);
+            }
+        }
+    }
+    LOG_WARNING(Shader,
+                "Flow analysis: the word at {:#x} of the stage {} program at {:#x} is no "
+                "instruction ({:#018x}): {}",
+                pc.Offset(), static_cast<u32>(env.ShaderStage()), env.StartAddress(), raw, how);
 }
 
 std::string CFG::Dot() const {

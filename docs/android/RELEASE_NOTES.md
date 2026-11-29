@@ -42,6 +42,12 @@ the Galaxy S26 / S26+ with Exynos 2600 (Xclipse 960, 12 GB).
   whole, each HUD showed every other frame.
 - **Cache storage size:** a game that asks how large the cache storage it created is gets
   that size, not zero (Minecraft asks at start).
+- **A program whose analysis reads data past its code is named in the log:** which branch
+  leads there (`Flow analysis: the word at ...`). Minecraft has one such vertex program; with
+  Samsung's driver its pipelines fail to build.
+- **A save data's free space is its own:** the size it was created with or extended to, less
+  what its files hold, not the whole storage's 26 GiB (Minecraft, told that for a save data of
+  288 MiB, says there is no room to make a world; whether this is why is not known yet).
 - **Vibration goes to the controller** when it has a motor; the phone vibrates in its place
   only for a controller without one.
 - Korean translation of everything LoopNative shows.

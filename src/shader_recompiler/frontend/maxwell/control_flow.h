@@ -93,6 +93,9 @@ struct Label {
     Location address;
     Block* block;
     Stack stack;
+    /// The instruction that branches here. A function's first label has none.
+    Location origin{};
+    bool has_origin{};
 };
 
 struct Function {
@@ -157,12 +160,28 @@ private:
     /// Return the branch target block id
     Block* AddLabel(Block* block, Stack stack, Location pc, FunctionId function_id);
 
+    /// Logs where the analysis reads a word that is no instruction, and what led it there.
+    void NoteStrayWord(Location pc, u64 raw);
+
+    /// An indirect branch's table as the constant buffer gave it, for NoteStrayWord.
+    struct BranchTable {
+        Location pc;
+        u32 cbuf_index;
+        u32 cbuf_offset;
+        std::vector<u32> values;
+    };
+
     Environment& env;
     ObjectPool<Block>& block_pool;
     boost::container::small_vector<Function, 1> functions;
     Location program_start;
     bool exits_to_dispatcher{};
     Block* dispatch_block{};
+    std::vector<BranchTable> branch_tables;
+    const Label* current_label{};
+    Location current_pc{};
+    u32 stray_notes{};
+    bool stray_in_label{};
 };
 
 } // namespace Shader::Maxwell::Flow

@@ -5,6 +5,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <atomic>
+#include <string>
 #include <string_view>
 
 #include "common/logging.h"
@@ -31,14 +32,23 @@ Result NoteFailure(const char* what, std::string_view path, Result result) {
     return result;
 }
 
-// The space a file system reports: the first answers, and every one under 1 GiB.
-void NoteSpace(const char* what, u64 size) {
+// The space a file system reports, and which file system it is: the first answers, and every
+// one under 1 GiB. What a game does with the answer (extend its save data, give up on making a
+// world) is in the service commands that follow, so those go to the log for a while, a few times
+// a session.
+void NoteSpace(const char* what, u64 size, std::string_view path, const SizeGetter& getter) {
     static std::atomic<u32> logged{};
     static std::atomic<u32> logged_low{};
+    static std::atomic<u32> traced{};
     constexpr u64 Low = u64{1} << 30;
-    if (logged.fetch_add(1, std::memory_order_relaxed) < 12 ||
+    if (logged.fetch_add(1, std::memory_order_relaxed) < 32 ||
         (size < Low && logged_low.fetch_add(1, std::memory_order_relaxed) < 24)) {
-        LOG_INFO(Service_FS, "{}: {} bytes ({} MiB)", what, size, size >> 20);
+        LOG_INFO(Service_FS, "{} of a file system (asked with '{}'): {} bytes ({} MiB); {}", what,
+                 path, size, size >> 20,
+                 getter.describe ? getter.describe() : std::string{"not a save data"});
+        if (traced.fetch_add(1, std::memory_order_relaxed) < 32) {
+            Service::TraceNextRequests(80);
+        }
     }
 }
 
@@ -182,7 +192,7 @@ Result IFileSystem::GetFreeSpaceSize(
     LOG_DEBUG(Service_FS, "called");
 
     *out_size = size_getter.get_free_size();
-    NoteSpace("Free space of a file system", static_cast<u64>(*out_size));
+    NoteSpace("Free space", static_cast<u64>(*out_size), path->str, size_getter);
     R_SUCCEED();
 }
 
@@ -191,7 +201,7 @@ Result IFileSystem::GetTotalSpaceSize(
     LOG_DEBUG(Service_FS, "called");
 
     *out_size = size_getter.get_total_size();
-    NoteSpace("Total space of a file system", static_cast<u64>(*out_size));
+    NoteSpace("Total space", static_cast<u64>(*out_size), path->str, size_getter);
     R_SUCCEED();
 }
 

@@ -10,4 +10,7 @@ namespace Shader::Maxwell {
 
 [[nodiscard]] Opcode Decode(u64 insn);
 
+/// Whether the word is an instruction Decode knows: it answers NOP for one that is not.
+[[nodiscard]] bool IsInstruction(u64 insn) noexcept;
+
 } // namespace Shader::Maxwell
