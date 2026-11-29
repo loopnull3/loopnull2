@@ -1848,17 +1848,25 @@ jint Java_org_yuzu_yuzu_1emu_NativeLibrary_firmwareFilesPlatform(JNIEnv* env, jc
         }
         if (reason == "NHR0") {
             // What such a file holds, since nothing reads it: how far it is laid out as an NCA
-            // and whether an installed key opens its content. The first file, and the smallest
-            // (a title's content list).
+            // and whether an installed key opens its content, else how it is laid out. The first
+            // file, the smallest (a title's content list) and the largest that is read whole.
+            constexpr u64 WholeLimit = 8 * 1024 * 1024;
             FileSys::VirtualFile smallest = first_file;
+            FileSys::VirtualFile largest;
             for (const auto& file : files) {
                 if (file->GetSize() < smallest->GetSize()) {
                     smallest = file;
                 }
+                if (file->GetSize() <= WholeLimit &&
+                    (largest == nullptr || file->GetSize() > largest->GetSize())) {
+                    largest = file;
+                }
             }
             std::vector<FileSys::VirtualFile> probed{first_file};
-            if (smallest != first_file) {
-                probed.push_back(smallest);
+            for (const auto& file : {smallest, largest}) {
+                if (file != nullptr && std::ranges::find(probed, file) == probed.end()) {
+                    probed.push_back(file);
+                }
             }
             for (const auto& file : probed) {
                 const auto probe = FileSys::ProbeNca(file);

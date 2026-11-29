@@ -3,10 +3,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <memory>
 #include <optional>
 #include <span>
+#include <string_view>
+#include <vector>
 
 #include <fmt/format.h>
 #include <openssl/evp.h>
@@ -134,6 +137,221 @@ bool HashMatches(const Proof& proof, std::span<const u8> layer) {
            DigestOf(EVP_sha3_256(), hashed) == proof.expected ||
            DigestOf(EVP_sha256(), layer) == proof.expected ||
            DigestOf(EVP_sha3_256(), layer) == proof.expected;
+}
+
+// What kind of bytes a run holds: '0' all zero, 'f' all ones, '.' fields (few values), '#' noise
+// (nearly as many values as random bytes have: encrypted or hashed), ':' between the two.
+char ClassOf(std::span<const u8> bytes) {
+    std::array<bool, 0x100> seen{};
+    size_t distinct = 0;
+    for (const u8 byte : bytes) {
+        if (!seen[byte]) {
+            seen[byte] = true;
+            ++distinct;
+        }
+    }
+    if (distinct == 1) {
+        return bytes[0] == 0 ? '0' : bytes[0] == 0xff ? 'f' : '.';
+    }
+    const double random = 256.0 * (1.0 - std::exp(-static_cast<double>(bytes.size()) / 256.0));
+    const double share = static_cast<double>(distinct) / random;
+    return share >= 0.85 ? '#' : share <= 0.45 ? '.' : ':';
+}
+
+// How a file of a format that nothing describes is laid out, from the file alone: which parts
+// are fields and which noise, the rows of fields (rows of noise, where hashes, keys and
+// signatures are, are not written out), where its own size and title ids stand, which hashes of
+// its own blocks it holds and where, and which known magics are in the clear.
+void DescribeLayout(const VirtualFile& file, std::vector<std::string>& lines) {
+    constexpr size_t HeadSize = 0x4000;
+    constexpr u64 WholeLimit = 8 * 1024 * 1024;
+    constexpr u64 ScanLimit = 1024 * 1024;
+    const u64 file_size = file->GetSize();
+    std::vector<u8> data(
+        static_cast<size_t>(file_size <= WholeLimit ? file_size : (std::min)(file_size, ScanLimit)));
+    if (data.size() < 0x400 || file->Read(data.data(), data.size(), 0) != data.size()) {
+        return;
+    }
+    const bool whole = data.size() == file_size;
+    const std::span<const u8> head{data.data(), (std::min)(data.size(), HeadSize)};
+    const std::span<const u8> header{data.data(), (std::min)(data.size(), HeaderSize)};
+
+    std::string map;
+    for (size_t offset = 0; offset + 0x40 <= (std::min<size_t>)(head.size(), 0x1000);
+         offset += 0x40) {
+        map += offset != 0 && offset % 0x200 == 0 ? " " : "";
+        map += ClassOf(head.subspan(offset, 0x40));
+    }
+    lines.push_back(fmt::format("layout: the first 0x1000 bytes, 0x40 each, a space every 0x200 "
+                                "(0 zero, . fields, : mixed, # noise): {}",
+                                map));
+    map.clear();
+    for (size_t offset = 0x1000; offset + 0x200 <= head.size(); offset += 0x200) {
+        map += ClassOf(head.subspan(offset, 0x200));
+    }
+    std::string samples;
+    if (file_size > HeadSize + 0x200) {
+        for (u64 part = 1; part <= 8; ++part) {
+            const u64 offset = (HeadSize + (file_size - HeadSize - 0x200) * part / 8) & ~u64{0x1ff};
+            std::array<u8, 0x200> block{};
+            if (file->Read(block.data(), block.size(), offset) == block.size()) {
+                samples += fmt::format(" {:#x}:{}", offset, ClassOf(block));
+            }
+        }
+    }
+    lines.push_back(fmt::format("layout: 0x1000 to 0x4000, 0x200 each: {}; further on:{}",
+                                map.empty() ? "none" : map, samples.empty() ? " none" : samples));
+
+    // The rows of the header that hold fields.
+    std::string rows;
+    size_t written = 0;
+    size_t run_start = 0;
+    char run_kind = 0;
+    const auto end_run = [&](size_t end) {
+        if (run_kind != 0) {
+            rows += fmt::format("{:03x}-{:03x} {}; ", run_start, end,
+                                run_kind == '0' ? "zero" : "noise");
+            run_kind = 0;
+        }
+    };
+    const size_t rows_end = header.size() / 0x10 * 0x10;
+    for (size_t offset = 0; offset < rows_end && written < 128; offset += 0x10) {
+        const auto row = header.subspan(offset, 0x10);
+        const auto zeros = std::ranges::count(row, u8{0});
+        std::array<u8, 0x10> sorted{};
+        std::ranges::copy(row, sorted.begin());
+        std::ranges::sort(sorted);
+        const auto distinct = std::ranges::unique(sorted).begin() - sorted.begin();
+        const char kind = zeros == 0x10 ? '0' : zeros <= 1 && distinct >= 13 ? '#' : 'r';
+        if (kind != 'r') {
+            if (run_kind != kind) {
+                end_run(offset);
+                run_start = offset;
+                run_kind = kind;
+            }
+            continue;
+        }
+        end_run(offset);
+        rows += fmt::format("{:03x}:", offset);
+        for (size_t i = 0; i < 0x10; ++i) {
+            rows += fmt::format("{}{:02x}", i % 4 == 0 ? " " : "", row[i]);
+        }
+        rows += "; ";
+        if (++written % 8 == 0) {
+            lines.push_back("layout: rows " + rows);
+            rows.clear();
+        }
+    }
+    end_run(rows_end);
+    if (!rows.empty()) {
+        lines.push_back("layout: rows " + rows);
+    }
+
+    // Where the file's own size stands, and what reads as a title id.
+    const auto offsets_of = [&](std::span<const u8> needle) {
+        std::string found;
+        size_t count = 0;
+        for (auto it = header.begin(); count < 4;) {
+            it = std::search(it, header.end(), needle.begin(), needle.end());
+            if (it == header.end()) {
+                break;
+            }
+            found += fmt::format("{}{:#x}", found.empty() ? "" : ", ", it - header.begin());
+            ++count;
+            ++it;
+        }
+        return found.empty() ? std::string{"nowhere"} : found;
+    };
+    const auto bytes_of = [](u64 value, size_t size) {
+        std::array<u8, 8> bytes{};
+        std::memcpy(bytes.data(), &value, sizeof(value));
+        return std::vector<u8>(bytes.begin(), bytes.begin() + size);
+    };
+    std::string titles;
+    for (size_t offset = 0; offset + 8 <= header.size(); offset += 4) {
+        u64 value{};
+        std::memcpy(&value, header.data() + offset, sizeof(value));
+        const u64 upper = value >> 32;
+        if ((upper == 0x04000000 || upper == 0x01000000) && (value & 0xffffffff) != 0) {
+            titles += fmt::format(" {:#x}:{:016X}", offset, value);
+        }
+    }
+    lines.push_back(fmt::format(
+        "layout: the file's size {:#x} stands as 8 bytes at {}, as 4 bytes at {}, in 0x200s "
+        "({:#x}) at {}; title ids:{}",
+        file_size, offsets_of(bytes_of(file_size, 8)),
+        file_size <= 0xffffffff ? offsets_of(bytes_of(file_size, 4)) : "(too large)",
+        file_size / 0x200,
+        file_size / 0x200 > 0xff ? offsets_of(bytes_of(file_size / 0x200, 4)) : "(too small)",
+        titles.empty() ? " none" : titles));
+
+    // Hashes of the file's own blocks that the header holds: what a hash stands for is what it
+    // matches. Every run of 0x200 blocks in the first 0x2000 bytes, and what follows a block to
+    // the file's end.
+    std::string hashes;
+    size_t hash_count = 0;
+    const auto look_for = [&](u64 begin, u64 end) {
+        const std::span<const u8> range{data.data() + begin, static_cast<size_t>(end - begin)};
+        for (const bool sha3 : {false, true}) {
+            const Digest digest = DigestOf(sha3 ? EVP_sha3_256() : EVP_sha256(), range);
+            const auto at = std::search(header.begin(), header.end(), digest.begin(),
+                                        digest.begin() + 0x10);
+            if (at == header.end() || hash_count >= 24) {
+                continue;
+            }
+            const size_t offset = static_cast<size_t>(at - header.begin());
+            size_t length = 0x10;
+            while (length < digest.size() && offset + length < header.size() &&
+                   header[offset + length] == digest[length]) {
+                ++length;
+            }
+            hashes += fmt::format(" {} of {:#x}-{:#x} at {:#x} ({} bytes);",
+                                  sha3 ? "SHA3-256" : "SHA-256", begin, end, offset, length);
+            ++hash_count;
+        }
+    };
+    const u64 near_end = (std::min<u64>)(data.size(), 0x2000) & ~u64{0x1ff};
+    for (u64 begin = 0; begin < near_end; begin += 0x200) {
+        for (u64 end = begin + 0x200; end <= near_end; end += 0x200) {
+            look_for(begin, end);
+        }
+        if (whole && data.size() > near_end) {
+            look_for(begin, data.size());
+        }
+    }
+    if (whole && data.size() > 0x4000) {
+        look_for(0x4000, data.size());
+    }
+    lines.push_back(fmt::format("layout: hashes of its own blocks in the header:{}",
+                                hashes.empty() ? " none found" : hashes));
+
+    // Known magics in the clear.
+    constexpr std::array<std::string_view, 17> Magics{
+        "NCA0", "NCA2", "NCA3", "NHR0", "DNCA", "PFS0", "HFS0", "IVFC", "BKTR",
+        "NSO0", "META", "ACID", "ACI0", "KIP1", "INI1", "NRO0", "NRR0",
+    };
+    std::string magics;
+    for (const std::string_view magic : Magics) {
+        std::string found;
+        size_t count = 0;
+        for (auto it = data.begin();;) {
+            it = std::search(it, data.end(), magic.begin(), magic.end());
+            if (it == data.end()) {
+                break;
+            }
+            if (count < 3) {
+                found += fmt::format("{}{:#x}", found.empty() ? "" : ",", it - data.begin());
+            }
+            ++count;
+            ++it;
+        }
+        if (count != 0) {
+            magics += fmt::format(" {} at {}{};", magic, found,
+                                  count > 3 ? fmt::format(" ({} in all)", count) : std::string{});
+        }
+    }
+    lines.push_back(fmt::format("layout: known magics in the {}:{}",
+                                whole ? "file" : "first MiB", magics.empty() ? " none" : magics));
 }
 
 } // Anonymous namespace
@@ -395,6 +613,7 @@ NcaProbe ProbeNca(const VirtualFile& file) {
 
     if (sections == 0 || (!size_matches && headers_verified == 0)) {
         probe.verdict = "not laid out as an NCA where one has its header";
+        DescribeLayout(file, lines);
     } else if (headers_verified == 0) {
         probe.verdict = fmt::format(
             "header fields read as an NCA's ({}), no file system header verifies",

@@ -338,7 +338,13 @@ Switch 2's keys. LoopNative keeps the two side by side, from your own consoles:
   header), and whether any installed key opens the content (the key is the one that makes a
   hash layer match). The `Firmware files (NHR0)` lines of the log and a line of the dialog say
   it. Only when the installed keys open the content can a reader for the format be written
-  from what the user has.
+  from what the user has. On the S26 the answer for the 23.0.1 files was "not laid out as an
+  NCA where one has its header": the format is not an NCA with its header left in the clear.
+  For such a file the log now also has `layout:` lines, from the file alone: a map of which
+  parts are fields and which are noise, the rows of fields (rows of noise, where hashes, keys
+  and signatures are, are not written out), where the file's own size and title ids stand,
+  which hashes of its own blocks the header holds and where, and which known magics are in the
+  clear. Three files are checked: the first, the smallest and the largest of up to 8 MiB.
 - **QLaunch** boots the Switch 2's home menu when its firmware is installed, else the Switch's.
   With both, the applet list has an entry for each.
 - The home menu's own applets are looked for under `04`, a Switch 2 program is told its own
