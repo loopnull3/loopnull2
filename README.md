@@ -278,7 +278,10 @@ screen: enter the world, press + on the second controller and pick the second us
 world's "Multiplayer Game" switch was off and greyed out there, which is how the game has it
 without an internet connection; players of the console say two players on one screen need it
 off when there is no Nintendo Switch Online membership, so leave it. The picture of the two
-views is not right yet on the S26 (tiles across the lower view, no HUD in the upper one).
+views had two faults on the S26. Each player's HUD showed every other frame only: the game
+redraws one player's HUD per frame into a target both share and clears that player's half
+with its clear rectangle, which was not acted on, so the whole target went. It is now. The
+other fault, tiles across the lower view, is open.
 
 The log says which controllers are connected, which player each one drives and how, each
 player's connection and controller type, the controller types and players the game takes, and
@@ -383,6 +386,11 @@ image the log says once what is done with it (made, drawn into, read, uploaded, 
 capture also takes the image a large texture is brought up to date from: a picture can be wrong
 in a texture the game filled long before the frame that shows it. Set it back to 0 afterwards:
 a capture stalls the game for a moment.
+
+The same number turns parts of a Mesa RADV driver off for a session, to find which of them a
+wrong picture comes from: add 8 (hierarchical depth), 16 (primitive binning), 32 (colour
+compression and fast clears) or 64 (every cache synchronised at every draw). These are the
+driver's own `RADV_DEBUG` options; they cost speed and do nothing with another driver.
 
 ## Building
 

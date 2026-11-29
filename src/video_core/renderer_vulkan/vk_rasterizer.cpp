@@ -220,11 +220,57 @@ VkRect2D GetScissorState(const Maxwell& regs, size_t index, u32 up_scale = 1, u3
     return scissor;
 }
 
-// The part of a volume slice a clear writes: the scissor (when the clear uses it) limited to the
-// render area and the slice.
+// What a clear is limited to by its control word: the scissor and the clear rectangle (NV9097
+// SET_CLEAR_RECT), each when its bit is set. The clear rectangle is in the scissor's coordinates
+// and scaled the same way. Minecraft clears one player's half of a target two players share with
+// it, the scissor bit clear: cleared whole, the other player's HUD went with every frame.
+VkRect2D GetClearLimit(const Maxwell& regs, u32 up_scale = 1, u32 down_shift = 0) {
+    constexpr u32 whole = static_cast<u32>((std::numeric_limits<s32>::max)());
+    VkRect2D limit = regs.clear_control.use_scissor ? GetScissorState(regs, 0, up_scale, down_shift)
+                                                    : VkRect2D{{0, 0}, {whole, whole}};
+    if (!regs.clear_control.use_clear_rect) {
+        return limit;
+    }
+    const auto scale_up = [&](s32 value) -> s32 {
+        if (value == 0) {
+            return 0;
+        }
+        const s32 upset = value * up_scale;
+        s32 acumm = 0;
+        if ((up_scale >> down_shift) == 0) {
+            acumm = upset % 2;
+        }
+        const s32 converted_value = (value * up_scale) >> down_shift;
+        return value < 0 ? std::min<s32>(converted_value - acumm, -1)
+                         : std::max<s32>(converted_value + acumm, 1);
+    };
+    const s32 src_min_x = regs.clear_rect.x_min;
+    const s32 src_max_x = regs.clear_rect.x_max;
+    const s32 src_min_y = regs.clear_rect.y_min;
+    const s32 src_max_y = regs.clear_rect.y_max;
+    const bool lower_left = regs.window_origin.mode != Maxwell::WindowOrigin::Mode::UpperLeft;
+    const s32 clip_height = regs.surface_clip.height;
+    const s32 min_y = (std::max)(lower_left ? clip_height - src_max_y : src_min_y, 0);
+    const s32 max_y = (std::max)(lower_left ? clip_height - src_min_y : src_max_y, 0);
+
+    const s64 left = scale_up(src_min_x);
+    const s64 top = scale_up(min_y);
+    const s64 right = left + (std::max)(scale_up(src_max_x - src_min_x), 0);
+    const s64 bottom = top + (std::max)(scale_up(max_y - min_y), 0);
+    const s64 x0 = (std::max<s64>)(left, limit.offset.x);
+    const s64 y0 = (std::max<s64>)(top, limit.offset.y);
+    const s64 x1 = (std::min<s64>)(right, s64{limit.offset.x} + limit.extent.width);
+    const s64 y1 = (std::min<s64>)(bottom, s64{limit.offset.y} + limit.extent.height);
+    limit.offset = {static_cast<s32>(x0), static_cast<s32>(y0)};
+    limit.extent = {static_cast<u32>((std::max<s64>)(x1 - x0, 0)),
+                    static_cast<u32>((std::max<s64>)(y1 - y0, 0))};
+    return limit;
+}
+
+// The part of a volume slice a clear writes: what the clear is limited to, within the render area
+// and the slice.
 VkRect2D VolumeClearRect(const Maxwell& regs, VkExtent2D render_area, VideoCommon::Extent3D slice) {
-    VkRect2D rect = regs.clear_control.use_scissor ? GetScissorState(regs, 0)
-                                                   : VkRect2D{{0, 0}, {slice.width, slice.height}};
+    VkRect2D rect = GetClearLimit(regs);
     const auto clamp_axis = [](s32& offset, u32& extent, u32 limit) {
         const s64 begin = std::clamp<s64>(offset, 0, limit);
         const s64 end = std::clamp<s64>(s64{offset} + extent, begin, limit);
@@ -2007,8 +2053,8 @@ void RasterizerVulkan::Clear(u32 layer_count) {
     if (frame_dump.Capturing()) {
         FrameDumpPass(framebuffer);
         const auto& scissor = regs.scissor_test[0];
-        // The control word whole, with what its other bits would clip the clear to (the clear
-        // rectangle, viewport 0): only its scissor bit is acted on.
+        // The control word whole, with what its bits clip the clear to (the scissor, the clear
+        // rectangle; viewport 0 is not acted on).
         const auto& clip = regs.viewports[0];
         frame_dump.NoteEvent(
             "clear",
@@ -2058,15 +2104,8 @@ void RasterizerVulkan::Clear(u32 layer_count) {
         up_scale = Settings::values.resolution_info.up_scale;
         down_shift = Settings::values.resolution_info.down_shift;
     }
-    VkRect2D default_scissor{};
-    default_scissor.offset.x = 0;
-    default_scissor.offset.y = 0;
-    default_scissor.extent.width = (std::numeric_limits<s32>::max)();
-    default_scissor.extent.height = (std::numeric_limits<s32>::max)();
-
     VkClearRect clear_rect{
-        .rect = regs.clear_control.use_scissor ? GetScissorState(regs, 0, up_scale, down_shift)
-                                               : default_scissor,
+        .rect = GetClearLimit(regs, up_scale, down_shift),
         .baseArrayLayer = base_array_layer,
         .layerCount = clear_layers.count,
     };
@@ -2131,7 +2170,7 @@ void RasterizerVulkan::Clear(u32 layer_count) {
         clear_rect.rect.offset.x == 0 && clear_rect.rect.offset.y == 0 &&
         clear_rect.rect.extent.width >= render_area.width &&
         clear_rect.rect.extent.height >= render_area.height;
-    const bool can_defer_clear = ENABLE_DEFERRED_CLEAR && (!regs.clear_control.use_scissor || clear_covers_render_area) &&
+    const bool can_defer_clear = ENABLE_DEFERRED_CLEAR && clear_covers_render_area &&
                                  clear_layers.covers_all_layers &&
                                  !scheduler.IsRenderPassActive() &&
                                  (!use_color || color_full_channels) && ds_deferrable;

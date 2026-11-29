@@ -387,10 +387,41 @@ void EmulationSession::SetAppletId(int applet_id) {
         static_cast<Service::AM::AppletId>(m_applet_id));
 }
 
+// Debug knobs 8, 16, 32 and 64 turn parts of a RADV driver off for the session, through the
+// driver's own RADV_DEBUG: to tell which of them a wrong picture comes from on a GPU the driver
+// was not written for (tiles on the S26). The driver reads the variable when the session's Vulkan
+// instance is made, so this comes before the renderer.
+static void ApplyDriverDebugKnobs() {
+    static bool set_here = false;
+    std::string options;
+    const auto add = [&options](u8 knob, std::string_view names) {
+        if (Settings::GetDebugKnobAt(knob)) {
+            options += options.empty() ? "" : ",";
+            options += names;
+        }
+    };
+    add(3, "nohiz");
+    add(4, "nobinning");
+    add(5, "nofmask,notccompatcmask,nodcc,nofastclears");
+    add(6, "fullsync");
+    if (options.empty()) {
+        if (set_here) {
+            unsetenv("RADV_DEBUG");
+            set_here = false;
+        }
+        return;
+    }
+    setenv("RADV_DEBUG", options.c_str(), 1);
+    set_here = true;
+    LOG_INFO(Frontend, "Debug knobs: RADV_DEBUG={} for this session", options);
+}
+
 Core::SystemResultStatus EmulationSession::InitializeEmulation(const std::string& filepath,
                                                                const std::size_t program_index,
                                                                const bool frontend_initiated) {
     std::scoped_lock lock(m_mutex);
+
+    ApplyDriverDebugKnobs();
 
     // Create the render window.
     m_window = std::make_unique<EmuWindow_Android>(m_native_window, m_vulkan_library);

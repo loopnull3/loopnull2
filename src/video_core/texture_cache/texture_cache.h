@@ -4902,21 +4902,28 @@ bool TextureCache<P>::ClearCovers(u32 width, u32 height) const {
     if (regs.surface_clip.width < width || regs.surface_clip.height < height) {
         return false;
     }
-    if (regs.clear_control.use_scissor == 0) {
-        return true;
-    }
-    // With a lower-left window origin, the clear's scissor is flipped around the surface clip's
-    // height (GetScissorState).
-    const auto& scissor = regs.scissor_test[0];
+    // With a lower-left window origin, the clear's scissor and its clear rectangle are flipped
+    // around the surface clip's height (GetScissorState, GetClearLimit).
     const bool lower_left =
         regs.window_origin.mode != Tegra::Engines::Maxwell3D::Regs::WindowOrigin::Mode::UpperLeft;
     const s32 clip_height = static_cast<s32>(regs.surface_clip.height.Value());
-    const s32 min_y = static_cast<s32>(scissor.min_y.Value());
-    const s32 max_y = static_cast<s32>(scissor.max_y.Value());
-    const s32 top = lower_left ? clip_height - max_y : min_y;
-    const s32 bottom = lower_left ? clip_height - min_y : max_y;
-    return scissor.min_x == 0 && top <= 0 && scissor.max_x >= width &&
-           bottom >= static_cast<s32>(height);
+    const auto covers = [&](u32 min_x, u32 max_x, u32 rect_min_y, u32 rect_max_y) {
+        const s32 min_y = static_cast<s32>(rect_min_y);
+        const s32 max_y = static_cast<s32>(rect_max_y);
+        const s32 top = lower_left ? clip_height - max_y : min_y;
+        const s32 bottom = lower_left ? clip_height - min_y : max_y;
+        return min_x == 0 && top <= 0 && max_x >= width && bottom >= static_cast<s32>(height);
+    };
+    if (regs.clear_control.use_clear_rect != 0 &&
+        !covers(regs.clear_rect.x_min, regs.clear_rect.x_max, regs.clear_rect.y_min,
+                regs.clear_rect.y_max)) {
+        return false;
+    }
+    if (regs.clear_control.use_scissor == 0) {
+        return true;
+    }
+    const auto& scissor = regs.scissor_test[0];
+    return covers(scissor.min_x, scissor.max_x, scissor.min_y, scissor.max_y);
 }
 
 template <class P>
