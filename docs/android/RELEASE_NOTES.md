@@ -42,6 +42,9 @@ the Galaxy S26 / S26+ with Exynos 2600 (Xclipse 960, 12 GB).
   whole, each HUD showed every other frame.
 - **Cache storage size:** a game that asks how large the cache storage it created is gets
   that size, not zero (Minecraft asks at start).
+- **A crash is named in the log:** when the app closes from a native crash, the log's last lines
+  say which signal, where (library and offset), on which thread, and what that thread was building
+  (a pipeline or a shader), instead of just stopping.
 - **A program whose analysis reads data past its code is named in the log:** which branch
   leads there (`Flow analysis: the word at ...`). Minecraft has one such vertex program; with
   Samsung's driver its pipelines fail to build.

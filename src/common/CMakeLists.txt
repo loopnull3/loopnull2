@@ -40,6 +40,7 @@ add_library(
     container_hash.h
     core_pinning.cpp
     core_pinning.h
+    crash_note.h
     demangle.cpp
     demangle.h
     device_power_state.cpp

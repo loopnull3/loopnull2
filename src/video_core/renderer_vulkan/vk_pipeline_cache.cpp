@@ -13,6 +13,7 @@
 #include <iostream>
 #include <memory>
 #include <mutex>
+#include <cstdio>
 #include <optional>
 #include <span>
 #include <thread>
@@ -21,6 +22,7 @@
 #include <bit>
 #include <numeric>
 #include "common/cityhash.h"
+#include "common/crash_note.h"
 #include "common/scope_exit.h"
 #include "common/fs/fs.h"
 #include "common/fs/path_util.h"
@@ -404,10 +406,15 @@ vk::ShaderModule EmitShaderModule(const Device& device, const Shader::Profile& p
                                  Shader::IR::Program& program, Shader::Backend::Bindings& binding,
                                  u64 shader_hash, size_t stage_index,
                                  std::span<const u32> reference = {}) {
+    std::snprintf(Common::crash_note.data(), Common::crash_note.size(),
+                  "making the shader of program %016llx (stage %zu)",
+                  static_cast<unsigned long long>(shader_hash), stage_index);
+    std::optional<Common::CrashNoteScope> crash_note_scope{std::in_place};
     const auto code =
         EmitPipelineShader(profile, runtime_info, program, binding, shader_hash, reference);
     device.SaveShader(code);
     vk::ShaderModule module{BuildShader(device, code)};
+    crash_note_scope.reset();
 
     // Text log + .spv dump. Text log is gated by gpu_log_level != Off; .spv dump
     // is independent and gated only by gpu_log_shader_dumps.
@@ -2448,9 +2455,14 @@ ComputePipelineCacheEntry PipelineCache::CreateComputePipeline(
                     max_shared_memory / 1024);
         program.shared_memory_size = max_shared_memory;
     }
+    std::snprintf(Common::crash_note.data(), Common::crash_note.size(),
+                  "making the compute shader of program %016llx",
+                  static_cast<unsigned long long>(key.unique_hash));
+    std::optional<Common::CrashNoteScope> crash_note_scope{std::in_place};
     std::vector<u32> code{EmitSPIRV(profile, program)};
     device.SaveShader(code);
     vk::ShaderModule spv_module{BuildShader(device, code)};
+    crash_note_scope.reset();
 
     // Text log + .spv dump. Same split as the graphics path.
     const bool should_log = GPU::Logging::IsActive();

@@ -98,6 +98,7 @@ extern "C" {
 #include "hid_core/hid_core.h"
 #include "hid_core/hid_types.h"
 #include "input_common/drivers/virtual_amiibo.h"
+#include "jni/crash_log.h"
 #include "jni/native.h"
 #include "video_core/frame_gen/lossless_dll.h"
 #include "video_core/nx2_debug_control.h"
@@ -340,6 +341,7 @@ void EmulationSession::InitializeSystem(bool reload) {
             }
             std::abort();
         });
+        InstallCrashLog();
 
         m_input_subsystem.Initialize();
     }

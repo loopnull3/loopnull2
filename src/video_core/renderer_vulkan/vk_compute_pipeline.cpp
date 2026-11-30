@@ -302,6 +302,7 @@ ComputePipeline::ComputePipeline(const Device& device_, Scheduler& scheduler, vk
             const std::array<u64, 1> traced{shader_hash};
             const bool unoptimized = (flags & VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT) != 0;
             const auto trace_begin = std::chrono::steady_clock::now();
+            const Common::CrashNoteScope crash_note_scope;
             TracePipelineBuild("BEGIN", "compute", shader_hash, traced, unoptimized);
             pipeline = device.GetLogical().CreateComputePipeline(compute_ci, *pipeline_cache);
             TracePipelineBuild("END", "compute", shader_hash, traced, unoptimized,

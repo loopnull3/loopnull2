@@ -6,6 +6,8 @@
 
 add_library(yuzu-android SHARED
     android_env_file.cpp
+    crash_log.cpp
+    crash_log.h
     emu_window/emu_window.cpp
     emu_window/emu_window.h
     native.cpp

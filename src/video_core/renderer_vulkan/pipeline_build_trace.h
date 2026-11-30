@@ -7,18 +7,35 @@
 #include <functional>
 #include <mutex>
 #include <span>
+#include <string_view>
 #include <thread>
 
 #include "common/common_types.h"
+#include "common/crash_note.h"
 
 namespace Vulkan {
 
 /// EDEN_NX2_PIPELINE_BUILD_TRACE=<file>: appends a line before and after every driver pipeline
 /// build, flushed at once, so the last BEGIN without an END names the shaders a driver crashed on.
 /// END lines carry the build's wall time (ms=), which includes time spent waiting on other builds.
+/// Without the file, BEGIN still notes the pipeline for the line a host crash writes; the caller
+/// holds a Common::CrashNoteScope, which clears it.
 inline void TracePipelineBuild(const char* phase, const char* kind, u64 key_hash,
                                std::span<const u64> stage_hashes, bool unoptimized,
                                double elapsed_ms = -1.0) {
+    if (std::string_view{phase} == "BEGIN") {
+        auto& note = Common::crash_note;
+        size_t used = static_cast<size_t>(std::snprintf(
+            note.data(), note.size(), "building the %s pipeline %016llx", kind,
+            static_cast<unsigned long long>(key_hash)));
+        for (size_t stage = 0; stage < stage_hashes.size() && used < note.size(); ++stage) {
+            if (stage_hashes[stage] != 0) {
+                used += static_cast<size_t>(
+                    std::snprintf(note.data() + used, note.size() - used, " s%zu:%016llx", stage,
+                                  static_cast<unsigned long long>(stage_hashes[stage])));
+            }
+        }
+    }
     static std::FILE* const file = [] {
         const char* const path = std::getenv("EDEN_NX2_PIPELINE_BUILD_TRACE");
         return path != nullptr && *path != '\0' ? std::fopen(path, "a") : nullptr;
