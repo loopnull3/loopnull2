@@ -58,12 +58,32 @@ the Galaxy S26 / S26+ with Exynos 2600 (Xclipse 960, 12 GB).
   only for a controller without one.
 - Korean translation of everything LoopNative shows.
 
-## LoopNative Pack (Banana Native v0.3.51, modified)
+## From Hokkaido 0.8.0
 
-- **Banana Native v0.3.51** in place of v0.3.45: games do not wait for shaders they can play
-  without, the RAM saver's level reaches the texture cache, the depth bounds test and indirect
-  quad draws work, and the in-game menu is built on its new drawer. Built shaders stay; a game's
-  code is rewritten once at its next start.
+- **45 emulation fixes** Hokkaido ported from Lichii, Fritchii and Eglantine, taken one by one
+  with their authors: images and buffers no longer freed while the GPU uses them, the upload
+  ring checking its first region before it wraps, geometry bound again after a submit in a
+  draw, CPU writes kept over older GPU data, unused buffers freed, one set of SMAA and FSR 3
+  images, texel buffer views within the GPU's limits, recovery from failed texture memory,
+  shader-written depth rounded to 24 bits on GPUs without D24 (Xclipse with RADV), Ocarina of
+  Time's R2P instructions no longer slowing RADV's shader compiles, GPU threads that sleep instead
+  of spinning, a fence thread that stops reliably, safer video decoding, guest values checked in
+  the GPU services, NUP temporary files removed on a crash, the built-in font when an installed
+  one can't be read.
+- **ASTC recompression** (Settings › Graphics): on GPUs without ASTC, such as Xclipse, decoded
+  textures are compressed again: BC3 (default), BC1 (half BC3's memory), or uncompressed.
+- **Volume** up to 200 % and the **speed limits** up to 1000 %.
+
+## LoopNative Pack (Banana Native v0.3.55-preview, modified)
+
+- **Banana Native v0.3.55-preview** in place of v0.3.51, as Hokkaido 0.8.0 has it: one common host
+  library with a small profile per game, Fast Fusion, Orbitals and Kirby and the Forgotten Land
+  listed (experimental), a Compiling shaders screen at the start, less heat with a frame cap, and
+  42 community fixes (Prepare, pool textures, sparse buffers, depth rounding). Its shader tools
+  are new, so a prepared game's shaders are built once more (Build all shaders now, or while
+  playing); a game's code is rewritten once at its next start. LoopNative's own fixes (pink
+  textures, D24 depth bias, the copy audit, sparse tiles) are carried over; the decoder fix for
+  Mario Kart World is upstream's now.
 - The engine that rebuilds a game's files: Prepare rewrites its code and translates its shaders
   into a pack, then runs the code natively with NVN on Vulkan.
 - **8 GB class** (Galaxy Z Flip5): RAM saver: Strong, less vegetation, memory pools placed in
