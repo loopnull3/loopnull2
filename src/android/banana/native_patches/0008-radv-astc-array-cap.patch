@@ -1,0 +1,44 @@
+diff --git a/dm/gfx/vk_android/vka_tex.c b/dm/gfx/vk_android/vka_tex.c
+index ce37a21b..acf9416a 100644
+--- a/dm/gfx/vk_android/vka_tex.c
++++ b/dm/gfx/vk_android/vka_tex.c
+@@ -2853,6 +2853,22 @@ uint32_t vka_block_reach(uint32_t w, uint32_t h, uint32_t bw, uint32_t bh, uint3
+     return levels;
+ }
+ static uint32_t astc_reach_levels(const vka_img *im) { return vka_block_reach(im->w, im->h, im->f.bw, im->f.bh, im->levels); }
++// RADV on Xclipse, ASTC 2D arrays (measured on a Galaxy S26 with the copy audit's look, Mario Kart World): the levels with 8 blocks or fewer on a side hold no ASTC data
++// where the sampler reads, or other content, though astc_reach_levels names none of them. A 1024x1024 array of 46 layers (ASTC 8x8 sRGB, from its storage) samples the
++// error colour at every texel of levels 4 (8x8 blocks) to 10 in all 46 layers, all-zero blocks where it is read back, and right at level 3 (16x16); a 1434x1434 one of 46
++// layers (ASTC 8x8) samples the error colour or other content in some layers at levels 5 and 6 (6x6 and 3x3 blocks), and right at level 4 (12x12). Single textures of
++// those sizes and a GPU-written 68-layer atlas are right at every level. Ocarina of Time's 341x341 images of 90 layers (ASTC 8x8) have such levels from level 3 (6x6
++// blocks), which astc_reach_levels leaves in; whether they are its pink is not measured. → the first such level of a 2D array, or the image's level count.
++// DM_VK_ASTC_ARRAY_CAP: 0 off, 1 with any driver (default: with RADV)
++static uint32_t astc_array_levels(const vka_img *im) {
++    int on = VKA_ENV("DM_VK_ASTC_ARRAY_CAP", -1);
++    if (!(on < 0 ? V.driver_id == VK_DRIVER_ID_MESA_RADV : on) || im->d.target != NVN_TEXTURE_TARGET_2D_ARRAY || im->layers < 2) return im->levels;
++    for (uint32_t i = 1; i < im->levels; i++) {
++        uint32_t w = im->w >> i ? im->w >> i : 1, h = im->h >> i ? im->h >> i : 1;
++        if ((w + im->f.bw - 1) / im->f.bw <= 8 || (h + im->f.bh - 1) / im->f.bh <= 8) return i;
++    }
++    return im->levels;
++}
+ void vka_tex_feedback(vka_img *const *ims, const uint32_t *levels, int n) { g_nfb = n > 9 ? 9 : n; for (int i = 0; i < g_nfb; i++) { g_fb_im[i] = ims[i]; g_fb_lv[i] = levels[i]; } }
+ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int storage, VkFormat ovr) {
+     vka_fmt f; const view_t *v = e->has_v ? &e->v : NULL;
+@@ -2875,10 +2891,13 @@ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int stor
+     // road marking is a little sharper than it should be and not magenta.
+     // DM_VK_ASTC_LEVEL_CAP: 0 off, 1 with any driver (default: with RADV)
+     if (!storage && is_astc(im->f.vk) && (im->f.bw > 4 || im->f.bh > 4)) {
+-        int on = VKA_ENV("DM_VK_ASTC_LEVEL_CAP", -1); uint32_t cap = (on < 0 ? V.driver_id == VK_DRIVER_ID_MESA_RADV : on) ? astc_reach_levels(im) : im->levels;
++        int on = VKA_ENV("DM_VK_ASTC_LEVEL_CAP", -1); uint32_t reach = (on < 0 ? V.driver_id == VK_DRIVER_ID_MESA_RADV : on) ? astc_reach_levels(im) : im->levels;
++        uint32_t array = astc_array_levels(im), cap = array < reach ? array : reach;
+         if (cap < im->levels && l0 + nl > cap) {
+-            static _Atomic int n; if (atomic_fetch_add(&n, 1) < 32) VLOG("ASTC texture serial %llu %ux%u x%u format %#x: sampled through its first %u of %u levels (the driver's writes into the others are not where its sampler reads: DM_VK_ASTC_LEVEL_CAP)",
+-                                                                     (unsigned long long)im->serial, im->w, im->h, im->layers, im->d.format, cap, im->levels);
++            static _Atomic int n_reach, n_array; if (atomic_fetch_add(array < reach ? &n_array : &n_reach, 1) < 32)
++                VLOG("ASTC %s serial %llu %ux%u x%u format %#x: sampled through its first %u of %u levels (%s)", array < reach ? "array" : "texture", (unsigned long long)im->serial,
++                     im->w, im->h, im->layers, im->d.format, cap, im->levels, array < reach ? "in an array its levels of 8 blocks or fewer on a side are not where its sampler reads: DM_VK_ASTC_ARRAY_CAP"
++                                                                                       : "the driver's writes into the others are not where its sampler reads: DM_VK_ASTC_LEVEL_CAP");
+             if (l0 >= cap) { l0 = cap - 1; nl = 1; } else nl = cap - l0;
+         }
+     }

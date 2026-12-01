@@ -148,6 +148,18 @@ fixes made on an S26 with RADV in [loopnull3/Hokkaido](https://github.com/loopnu
   out: soft textures, dense images for the sparse ASTC arrays, cleaning buffer copies (the game
   makes none), illegal void extents (the game has none), and a CPU copy for levels of sizes
   that are no power of two (never run).
+- **Pink in ASTC arrays (Ocarina of Time, Mario Kart World; a fix under test):** in that run's
+  log both ASTC 8x8 arrays of 46 layers are wrong exactly at their levels of 8 blocks or fewer
+  on a side, which the level cap above leaves in: the 1024x1024 one from level 4 (8x8 blocks;
+  the error colour at every texel, all-zero blocks where read back), the 1434x1434 one at
+  levels 5 and 6 (6x6 and 3x3 blocks; the error colour or other content in some layers), while
+  their levels of 12 and 16 blocks are right. Ocarina of Time on an S26 (log of 1 December,
+  RAM saver Strong) still shows pink with the level cap on, and has 341x341 images of 90 layers
+  in ASTC 8x8, whose levels 3 and 4 (6x6 and 3x3 blocks) the cap leaves in. With RADV a sampled
+  view of an ASTC 2D array of blocks larger than 4x4 now ends before its first level of 8 blocks
+  or fewer on a side (`native_patches/0008-radv-astc-array-cap.patch`; `DM_VK_ASTC_ARRAY_CAP=0`
+  in Diagnostic switches turns it off): for those arrays levels 4, 5 and 3. Far terrain is then a
+  little sharper. Whether that is Ocarina of Time's pink is not known; not run on a phone.
 - **Mario Kart World, light-blue pillars and spikes into the sky (a fix under test):** on an S26
   they stand where there is no water, and go when mesh draws are skipped (`DM_VK_MESH_EMU=0`);
   the game's mesh programs there are its water (a fluid simulation, river cascades) and its

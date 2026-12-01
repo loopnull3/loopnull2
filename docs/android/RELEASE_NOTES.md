@@ -42,6 +42,9 @@ the Galaxy S26 / S26+ with Exynos 2600 (Xclipse 960, 12 GB).
   whole, each HUD showed every other frame.
 - **Cache storage size:** a game that asks how large the cache storage it created is gets
   that size, not zero (Minecraft asks at start).
+- **Pink in texture arrays (pack engine, RADV; a fix under test):** far terrain in Ocarina of
+  Time and Mario Kart World is drawn from a larger level of its texture array where the small
+  levels sample as pink on the S26 (`DM_VK_ASTC_ARRAY_CAP=0` turns it off).
 - **A crash is named in the log:** when the app closes from a native crash, the log's last lines
   say which signal, where (library and offset), on which thread, and what that thread was building
   (a pipeline or a shader), instead of just stopping.
