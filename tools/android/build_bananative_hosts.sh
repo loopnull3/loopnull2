@@ -44,12 +44,17 @@ if command -v ccache > /dev/null; then
     launcher=(-DCMAKE_C_COMPILER_LAUNCHER=ccache)
 fi
 # As android/app/build.gradle's externalNativeBuild (minSdk 33, LSFG in, 16 KB pages)
+# The release's flavour (its BuildConfig NX_COMMON, buildconfig.txt): one libnxhost.so and libnxlaunch.so for every game
+# and a libnxprofile_<title ID>.so per game; without NX_COMMON, a libnxhost_<id>.so and libnxlaunch_<id>.so per game
+common=$(sed -n 's/^NX_COMMON boolean //p' "$root/src/android/banana/buildconfig.txt")
 cmake -S "$src/android/app/src/main/cpp" -B "$work/build" -G Ninja "${launcher[@]}" \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=33 \
-    -DCMAKE_BUILD_TYPE=RelWithDebInfo -DNX_GAMES="$games" -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON -DNX_LSFG=ON
+    -DCMAKE_BUILD_TYPE=RelWithDebInfo -DNX_GAMES="$games" -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON -DNX_LSFG=ON \
+    -DNX_COMMON="$([ "$common" = true ] && echo ON || echo OFF)"
 targets=()
+[ "$common" = true ] && targets+=(nxhost nxlaunch)
 for g in ${games//,/ }; do
-    targets+=("nxhost_$g" "nxlaunch_$g")
+    if [ "$common" = true ]; then targets+=("nxprofile_$g"); else targets+=("nxhost_$g" "nxlaunch_$g"); fi
 done
 cmake --build "$work/build" --parallel "$(nproc)" --target "${targets[@]}"
 

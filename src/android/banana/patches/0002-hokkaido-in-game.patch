@@ -1,15 +1,15 @@
 --- a/main/java/dev/nxnative/android/GameActivity.java
 +++ b/main/java/dev/nxnative/android/GameActivity.java
-@@ -134,7 +134,7 @@
+@@ -134,7 +134,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
          tag = overlayText(Gravity.TOP | Gravity.START, 1f);
          tag.setText(Prefs.buildTag(this));
          tag.setTypeface(Typeface.DEFAULT_BOLD);
--        tag.setVisibility(overlayOn() && Prefs.overlayItem(this, "tag") ? View.VISIBLE : View.GONE);
-+        tag.setVisibility(!HokkaidoInGame.on() && overlayOn() && Prefs.overlayItem(this, "tag") ? View.VISIBLE : View.GONE);
+-        tag.setVisibility(overlayOn() && Prefs.overlayItem(this, "tag", titleId()) ? View.VISIBLE : View.GONE);
++        tag.setVisibility(!HokkaidoInGame.on() && overlayOn() && Prefs.overlayItem(this, "tag", titleId()) ? View.VISIBLE : View.GONE);
          root.addView(tag, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START));
          // The log block may grow at most up to the tag's bottom edge (its top margin), so a long log never runs under the tag
          tag.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-@@ -142,13 +142,14 @@
+@@ -142,13 +142,14 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
              int top = b + ((FrameLayout.LayoutParams) tag.getLayoutParams()).topMargin;
              if (lp.topMargin != top) { lp.topMargin = top; overlay.post(overlay::requestLayout); }
          });
@@ -28,7 +28,7 @@
          stats = new Overlay(this);
          panel = new SidePanel(this, new SidePanel.Rows() {
              @Override public void controls(LinearLayout box) { controls.controlRows(GameActivity.this, box); }
-@@ -178,7 +179,7 @@
+@@ -178,7 +179,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
          });
          handle.setContentDescription(Tx.s(R.string.game_open_the_in_game_panel));
          handle.setOnClickListener(v -> panel.open());   // TalkBack's double tap
@@ -37,7 +37,7 @@
          // Auto with a gamepad connected, or Off: the handle goes with the controls (Back or a gamepad's Home button opens the menu, and the panel from it)
          controls.onSwitch = v -> updateHandle(v);
          controls.setMode(TouchControls.mode(this, id));
-@@ -193,8 +194,9 @@
+@@ -193,8 +194,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
          pausedView.setBackgroundColor(0x99000000);
          pausedView.setVisibility(View.GONE);
          pausedView.setOnClickListener(v -> unpause());
@@ -48,7 +48,7 @@
          root.setOnApplyWindowInsetsListener((v, in) -> { insetOverlay(in); return in; });   // again whenever the insets change (a turn, a fold)
          setContentView(root);
          clean(Prefs.clean(this));   // the saved clean picture applies to the controls and the panel strip too, not only to the overlay/log settings
-@@ -231,6 +233,7 @@
+@@ -231,6 +233,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
          t.setBackground(bg);
          t.setClickable(false);
          t.setFocusable(false);
@@ -56,7 +56,7 @@
          return t;
      }
  
-@@ -245,10 +248,15 @@
+@@ -245,10 +248,15 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
          android.view.DisplayCutout cut = in.getDisplayCutout();
          int cl = cut == null ? 0 : cut.getSafeInsetLeft(), ct = cut == null ? 0 : cut.getSafeInsetTop(), cr = cut == null ? 0 : cut.getSafeInsetRight();
          int[] a = OverlayInset.topLeft(tl == null ? 0 : tl.getRadius(), cl, ct), b = OverlayInset.topRight(tr == null ? 0 : tr.getRadius(), cr, ct);
@@ -76,16 +76,25 @@
          int[] c = OverlayInset.topLeft(bl == null ? 0 : bl.getRadius(), cl, 0);   // the log block, bottom left: sideways by the corner, up by the same as a top one down
          FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) overlay.getLayoutParams();
          if (lp.leftMargin != c[0] || lp.bottomMargin != c[1]) { lp.leftMargin = c[0]; lp.bottomMargin = c[1]; overlay.requestLayout(); }
-@@ -401,7 +409,7 @@
+@@ -277,7 +285,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
+         clean = hidden;
+         Prefs.clean(this, hidden);
+         if (fps != null) fps.setVisibility(hidden || !overlayOn() ? View.GONE : View.VISIBLE);
+-        if (tag != null) tag.setVisibility(hidden || !overlayOn() || !Prefs.overlayItem(this, "tag", titleId()) ? View.GONE : View.VISIBLE);
++        if (tag != null) tag.setVisibility(hidden || HokkaidoInGame.on() || !overlayOn() || !Prefs.overlayItem(this, "tag", titleId()) ? View.GONE : View.VISIBLE);
+         if (overlay != null) overlay.setVisibility(logOverlayVisible() ? View.VISIBLE : View.GONE);
+         if (controls != null) controls.setClean(hidden);
+         updateHandle(controls == null || controls.normalVisible());
+@@ -509,7 +517,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      private void fpsTick() {
          if (stopped || paused) { ui.postDelayed(this::fpsTick, 2000); return; }   // nothing to show: no readings (thermal, battery, the host's counters) while suspended
          boolean on = overlayOn();
--        CharSequence t = on ? stats.tick() : null, g = on && Prefs.overlayItem(this, "tag") ? tag.getText() : null;
-+        CharSequence t = on ? stats.tick() : null, g = on && !HokkaidoInGame.on() && Prefs.overlayItem(this, "tag") ? tag.getText() : null;
+-        CharSequence t = on ? stats.tick() : null, g = on && Prefs.overlayItem(this, "tag", titleId()) ? tag.getText() : null;
++        CharSequence t = on ? stats.tick() : null, g = on && !HokkaidoInGame.on() && Prefs.overlayItem(this, "tag", titleId()) ? tag.getText() : null;
          boolean host = tagBlock.host(g) & fpsBlock.host(t);   // both every time: a block that is off empties its corner
          fps.setVisibility(!host && t != null ? View.VISIBLE : View.GONE);
          tag.setVisibility(!host && g != null ? View.VISIBLE : View.GONE);
-@@ -1589,4 +1597,7 @@
+@@ -1699,4 +1707,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      FrameLayout rootView() { return rootView; }
      View panelView() { return panel; }
      boolean gamepadConnected() { return !pads.isEmpty(); }
@@ -95,7 +104,7 @@
  }
 --- a/main/java/dev/nxnative/android/SidePanel.java
 +++ b/main/java/dev/nxnative/android/SidePanel.java
-@@ -80,6 +80,8 @@
+@@ -80,6 +80,8 @@ final class SidePanel extends FrameLayout {
      private View lit;   // the view with the focus frame
      /** GameActivity: the game's held buttons released when the drawer opens (releaseGameInput) */
      Runnable onOpen;
@@ -104,7 +113,7 @@
  
      /** The rows GameActivity adds from its on-screen controls (TouchControls) */
      interface Rows {
-@@ -142,6 +144,12 @@
+@@ -142,6 +144,12 @@ final class SidePanel extends FrameLayout {
          addView(menuSink, new LayoutParams(1, 1));
          getViewTreeObserver().addOnGlobalFocusChangeListener(this::focusMoved);
          setVisibility(GONE);
@@ -117,7 +126,7 @@
      }
  
      /** The controller's confirm and back keys (PadPanel.confirmBack: the buttons that are the Switch's A and B in this game) */
-@@ -150,12 +158,12 @@
+@@ -150,12 +158,12 @@ final class SidePanel extends FrameLayout {
      /** The drawer shows: the game gets no pad input (GameActivity) */
      boolean isOpen() { return open || menuOpen; }
      /** Back (GameActivity.onBackPressed): one level up. A section goes back to the menu, the menu back to the game; with nothing showing the menu opens */
@@ -133,7 +142,7 @@
  
      /** The drawer slides out: back to the game */
      void close() {
-@@ -165,6 +173,7 @@
+@@ -165,6 +173,7 @@ final class SidePanel extends FrameLayout {
          heldDir = stickHeld = PadPanel.NONE;
          removeCallbacks(repeat);
          removeCallbacks(tick);
@@ -141,7 +150,7 @@
          drawer.animate().cancel();
          drawer.animate().translationX(-drawer.getWidth()).setDuration(150)
                  .withEndAction(() -> { if (!menuOpen) { sheet.setVisibility(GONE); drawer.setVisibility(GONE); setVisibility(GONE); } }).start();
-@@ -172,6 +181,15 @@
+@@ -172,6 +181,15 @@ final class SidePanel extends FrameLayout {
  
      /** The menu (Back, a controller's Home): the drawer slides in with no section, or a section that showed goes back to it */
      void openMenu() {
@@ -157,23 +166,23 @@
          if (open) { showMenu(); return; }
          if (menuOpen) return;
          slideIn();
-@@ -404,6 +422,7 @@
+@@ -406,6 +424,7 @@ final class SidePanel extends FrameLayout {
       * Every key but Back is the drawer's: false lets Back through
       */
      boolean padKey(KeyEvent e) {
 +        if (hk != null) return hk.padKey(e, confirm, back);
          int k = e.getKeyCode();
          if (k == KeyEvent.KEYCODE_BACK) return false;   // the activity's Back (back())
-         boolean press = e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0, up = e.getAction() == KeyEvent.ACTION_UP;
-@@ -433,6 +452,7 @@
+         padUse();
+@@ -436,6 +455,7 @@ final class SidePanel extends FrameLayout {
  
      /** A controller's sticks and hat while the panel is open: the hat or the left stick as a direction (PadPanel.stick), held like a D-pad key. The game gets none */
      boolean padMotion(MotionEvent e) {
 +        if (hk != null) return hk.padMotion(e);
          if (e.getAction() != MotionEvent.ACTION_MOVE) return true;
+         padUse();
          int d = PadPanel.stick(e.getAxisValue(MotionEvent.AXIS_HAT_X), e.getAxisValue(MotionEvent.AXIS_HAT_Y), stickHeld);
-         if (d == PadPanel.NONE) d = PadPanel.stick(e.getAxisValue(MotionEvent.AXIS_X), e.getAxisValue(MotionEvent.AXIS_Y), stickHeld);
-@@ -587,8 +607,21 @@
+@@ -617,8 +637,21 @@ final class SidePanel extends FrameLayout {
          showPage(k);
      }
  
@@ -195,7 +204,7 @@
          float dp = getResources().getDisplayMetrics().density;
          sizes();
          look(box, PanelLook.textScale(Prefs.panelText(act)), PanelLook.rowPx(Prefs.panelSize(act), dp));
-@@ -652,7 +685,7 @@
+@@ -682,7 +715,7 @@ final class SidePanel extends FrameLayout {
  
      /** The section's rows (TAB_NAMES); Performance's here: the frame rate cap, the Upscaler (with a render_cfg game's Upscaling quality and Graphics quality), the dynamic resolution and frame generation */
      private void build() {
@@ -204,7 +213,7 @@
              TextView t = head(Tx.arr(R.array.arr_panel_tabs)[tab]);
              t.setTextSize(20);
              t.setPadding(0, 0, 0, 0);
-@@ -866,7 +899,7 @@
+@@ -896,7 +929,7 @@ final class SidePanel extends FrameLayout {
      /** General: the panel's own look, cheats, shaders, Hide everything and Pause when the game comes back */
      private void general() {
          note(Tx.s(R.string.game_the_game_runs_on_behind));

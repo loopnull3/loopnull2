@@ -1,5 +1,5 @@
 diff --git a/dm/gfx/vk_android/vka_nanscan.c b/dm/gfx/vk_android/vka_nanscan.c
-index 3817e39c..02ea6f36 100644
+index f5d2dc04..9690a908 100644
 --- a/dm/gfx/vk_android/vka_nanscan.c
 +++ b/dm/gfx/vk_android/vka_nanscan.c
 @@ -203,14 +203,29 @@ void vka_astc_probe(VkCommandBuffer cb, uint64_t fence) {
@@ -126,10 +126,10 @@ index 3817e39c..02ea6f36 100644
              VkDeviceSize sn = (VkDeviceSize)w * h * 16, bn = (VkDeviceSize)bx * by * 16;
              if (g_mp.n == MP_REC || oo + sn > MP_OUT || ro + bn > MP_BLK) continue;
 diff --git a/dm/gfx/vk_android/vka_tex.c b/dm/gfx/vk_android/vka_tex.c
-index 5b543840..ce37a21b 100644
+index 18fb0430..4ebecc67 100644
 --- a/dm/gfx/vk_android/vka_tex.c
 +++ b/dm/gfx/vk_android/vka_tex.c
-@@ -407,6 +407,8 @@ static _Thread_local int g_up_holes;   // the upload under way reads storage the
+@@ -408,6 +408,8 @@ static _Thread_local int g_up_holes;   // the upload under way reads storage the
  static int astc_fill(const vka_img *im, uint8_t *p, uint32_t lv, uint32_t ly, const uint8_t *prev);
  static void astc_bad_note(const tex_t *t, uint32_t level, uint32_t layer, uint64_t bad, size_t n);
  static int astc_keep(vka_img *im, uint32_t lv, uint64_t bad);
@@ -138,7 +138,7 @@ index 5b543840..ce37a21b 100644
  static uint64_t g_rows_up;   // bytes of partial row re-uploads (upload_rows_tracked)
  
  // ---------- Sparse textures: images of their mapped levels ----------
-@@ -1074,6 +1076,7 @@ static int upload_bands_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb,
+@@ -1075,6 +1077,7 @@ static int upload_bands_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb,
      im->stamp = nvn_dirty_now(); nvn_dirty_protect(t->mem, t->L.size);   // stamp, protect, then read (upload_tracked)
      img_edges_take(im);
      uint64_t up = 0;
@@ -146,7 +146,7 @@ index 5b543840..ce37a21b 100644
      uint8_t *bst = NULL; uint32_t bst_cap = 0;
      for (uint32_t lv = 0; lv < im->levels; lv++) {
          uint32_t w = im->w >> lv ? im->w >> lv : 1, h = im->h >> lv ? im->h >> lv : 1;
-@@ -1104,8 +1107,10 @@ static int upload_bands_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb,
+@@ -1105,8 +1108,10 @@ static int upload_bands_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb,
                  vka_span s; if (!vka_scratch(sz, 16, &s)) { free(bst); return 0; }
                  if (nvn_deswizzle_rows(d, tl, ly, t->mem, s.ptr - (size_t)y0 * pitch, pitch, y0, y1)) {
                      VRED_ONCE("texture serial %llu format %#x target %d: no CPU deswizzle", (unsigned long long)t->serial, d->format, d->target); free(bst); return 0; }
@@ -157,7 +157,7 @@ index 5b543840..ce37a21b 100644
                  uint32_t py0 = y0 * f->bh, py1 = y1 * f->bh > h ? h : y1 * f->bh;
                  VkBufferImageCopy cp = {s.off, bx * f->bw, (y1 - y0) * f->bh, {im->aspect, lv, ly, 1}, {0, (int32_t)py0, 0}, {w, py1 - py0, 1}};
                  vk.vkCmdCopyBufferToImage(cb, s.buf, im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &cp);
-@@ -1116,6 +1121,7 @@ static int upload_bands_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb,
+@@ -1117,6 +1122,7 @@ static int upload_bands_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb,
      }
      free(bst);
      atomic_fetch_add_explicit(&g_up_bytes, up, memory_order_relaxed);
@@ -165,7 +165,7 @@ index 5b543840..ce37a21b 100644
      return 1;
  }
  // A zero texel block: zeros, except ASTC, whose all-zero block is a reserved mode (the error colour): a void-extent block of colour (0, 0, 0, 0) there
-@@ -2311,21 +2317,24 @@ cut:;
+@@ -2314,21 +2320,24 @@ cut:;
      // A piece that could not be deswizzled ends the upload there, as on the serial path: the pieces before it are copied, it and those after it are not
      if (fail) VRED_ONCE("texture serial %llu format %#x target %d: no CPU deswizzle", (unsigned long long)t->serial, d->format, d->target);
      uint64_t bytes = 0;
@@ -191,7 +191,7 @@ index 5b543840..ce37a21b 100644
      return 1;
  }
  static int img_own(vka_img *im, VkCommandBuffer cb);
-@@ -2345,6 +2354,7 @@ static void upload_(vka_img *im, const tex_t *t, VkCommandBuffer cb, uint64_t *n
+@@ -2348,6 +2357,7 @@ static void upload_(vka_img *im, const tex_t *t, VkCommandBuffer cb, uint64_t *n
      // A sparse pool's texture: gathered from its page table by bands, unmapped ones as zero texels (until 2026-11-03 a copy of its whole range was made first)
      if (im->vpool) { if (!im->vbind) upload_sparse_parts(im, cb, 0, 0, 1, 0); return; }   // (a GPU-written one's content is the GPU's: sparse_bind)
      uint8_t *part = NULL; const uint8_t *src = t->mem;
@@ -199,7 +199,7 @@ index 5b543840..ce37a21b 100644
      uint8_t **prev = g_up_holes && is_astc(f->vk) && !linear && !is3d ? calloc(im->layers, sizeof *prev) : NULL;   // (copies: vka_up_point may let the spans go)
      for (uint32_t lv = 0; lv < (linear ? 1 : im->levels); lv++) {
          uint32_t w = im->w >> lv ? im->w >> lv : 1, h = im->h >> lv ? im->h >> lv : 1, z = is3d ? (im->depth >> lv ? im->depth >> lv : 1) : 1;
-@@ -2363,18 +2373,20 @@ static void upload_(vka_img *im, const tex_t *t, VkCommandBuffer cb, uint64_t *n
+@@ -2366,18 +2376,20 @@ static void upload_(vka_img *im, const tex_t *t, VkCommandBuffer cb, uint64_t *n
                  }
                  static _Atomic int nz; if (zb && atomic_fetch_add(&nz, 1) < 64) VLOG("NaN scan: upload of serial %llu format %#x level %u layer %u: %llu of %llu blocks all zero (storage %p)", (unsigned long long)t->serial, d->format, lv, ly, (unsigned long long)zb, (unsigned long long)nb, (const void *)t->mem);
              }
@@ -222,7 +222,7 @@ index 5b543840..ce37a21b 100644
      static _Atomic int n; if (atomic_fetch_add(&n, 1) < 4) VLOG("texture serial %llu %ux%u format %#x: %llu bytes uploaded from guest memory", (unsigned long long)t->serial, im->w, im->h, d->format, (unsigned long long)bytes);
  }
  
-@@ -3755,6 +3767,14 @@ static const char *const ca_kinds[] = {"texture → texture", "texture → textu
+@@ -3940,6 +3952,14 @@ static const char *const ca_kinds[] = {"texture → texture", "texture → textu
                                         "texture → texture, from the source's storage", "WriteTexels"};
  void hk_astc_count(const uint8_t *data, size_t n, unsigned bw, unsigned bh, uint32_t out[7]);   // vka_astc_hdr.cpp
  int vka_caud_on(void) { return VKA_ENV("DM_VK_COPY_AUDIT", 0) > 0; }
@@ -237,7 +237,7 @@ index 5b543840..ce37a21b 100644
  static void ca_state(const vka_img *im, char *o, size_t n) {
      snprintf(o, n, "serial %llu format %#x %ux%ux%u, image levels %u+%u%s%s%s%s%s%s%s%s%s", (unsigned long long)im->serial, im->d.format, im->d.width, im->d.height, im->layers, im->base, im->levels,
               im->gpu_owned ? ", GPU-written" : "", im->track ? ", tracked" : "", im->vtrack ? ", sparse" : "", im->vbind ? ", sparse GPU-written" : "", im->rs ? ", residency image" : "",
-@@ -3819,7 +3839,7 @@ static void ca_copies_report(uint64_t fr) {
+@@ -4004,7 +4024,7 @@ static void ca_copies_report(uint64_t fr) {
  // time and when its look changes: per layer the mean colour (as stored, RRGGBB and /AA when not opaque), then what is wrong, if anything. The other ASTC images
  // (uploaded from storage, in no copy) are looked at too, CA_ROLL of them a pass and their sampled levels only, and logged only when something is wrong
  enum { CA_FETCH_TEXELS = 64 * 64 };
@@ -246,7 +246,7 @@ index 5b543840..ce37a21b 100644
  typedef struct { ca_rec r[CA_REC]; int n, have, last; _Atomic int busy; vka_span mem; uint32_t pass, nimg, unread; uint64_t f0, frame; } ca_batch;
  static ca_batch g_cab[CA_BATCH];
  static struct { uint64_t ser[CA_SET], next, f0; uint8_t minor[CA_SET]; int n, cur, active, roll; uint32_t lv, ly, pass, unread; } g_cas;   // (replay thread) minor: an image of no copy
-@@ -3888,6 +3908,7 @@ static void ca_scan_report(ca_batch *b) {
+@@ -4073,6 +4093,7 @@ static void ca_scan_report(ca_batch *b) {
          free(ref);
          if ((r->flags & 32) && !(nbl | nml | ndl | hz | hh | hi)) continue;   // (an image of no copy with nothing wrong: no line)
          sig = (sig ^ (hz | (uint64_t)hh << 20 | (uint64_t)hi << 40)) * 1099511628211ull;
@@ -254,7 +254,7 @@ index 5b543840..ce37a21b 100644
          int e = 0; while (e < g_ncaseen && !(g_caseen[e].serial == r->serial && g_caseen[e].level == r->level && g_caseen[e].ly0 == r->ly0)) e++;
          if (e < g_ncaseen && g_caseen[e].sig == sig) continue;   // as it looked before
          if (e == g_ncaseen) { if (g_ncaseen == CA_SEEN) continue; g_caseen[e].serial = r->serial; g_caseen[e].level = r->level; g_caseen[e].ly0 = r->ly0; g_ncaseen++; }
-@@ -3900,6 +3921,7 @@ static void ca_scan_report(ca_batch *b) {
+@@ -4085,6 +4106,7 @@ static void ca_scan_report(ca_batch *b) {
                                                r->flags & 64 ? " (a level RADV reaches through its non-block-compressed view)" : "", nml, ms, ndl, ds);
          if (nbl | nml | ndl | hz | hh | hi) wo += (size_t)snprintf(wrong + wo, sizeof wrong - wo, "; image: content %s%s%s%s", (const char *[]){"zero", "filled", "tracked", "sparse"}[r->flags >> 8 & 3],
                                                                    r->flags & 0x400 ? "" : ", no storage", r->flags & 0x800 ? "" : ", not from its storage", r->flags & 0x1000 ? ", soft" : "");
@@ -262,7 +262,7 @@ index 5b543840..ce37a21b 100644
          VLOG("copy audit: look %u frame %llu: serial %llu format %#x %ux%ux%u%s%s%s%s%s level %u (%ux%u) layers %u-%u, mean colours%s%s", b->pass, (unsigned long long)b->frame, (unsigned long long)r->serial, r->fmt,
               r->tw, r->th, r->layers, r->flags & 1 ? " GPU-written" : "", r->flags & 2 ? " WriteTexels" : "", r->flags & 4 ? " residency" : "", r->flags & 8 ? " sparse" : "", r->flags & 32 ? " (in no copy)" : r->flags & 16 ? " dense-capped" : "",
               r->level, r->w, r->h, r->ly0, r->ly0 + r->nly - 1, cs, wrong);
-@@ -3984,6 +4006,19 @@ void vka_caud_scan(VkCommandBuffer cb, uint64_t fence) {
+@@ -4169,6 +4191,19 @@ void vka_caud_scan(VkCommandBuffer cb, uint64_t fence) {
          b->r[b->n] = (ca_rec){im->serial, (uint32_t)im->d.format, (uint32_t)im->d.width, (uint32_t)im->d.height, im->layers, i + im->base, i, w, h, ly0, n, bx * by, f->bw, f->bh,
                                (im->gpu_owned ? 1u : 0) | (im->wt ? 2u : 0) | (im->rs ? 4u : 0) | (im->vtrack ? 8u : 0) | (im->dcap ? 16u : 0) | (minor ? 32u : 0) | (i >= astc_reach_levels(im) ? 64u : 0) |
                                ((uint32_t)(im->mode & 3) << 8) | (im->mem ? 0x400u : 0) | (im->from_mem ? 0x800u : 0) | (im->soft ? 0x1000u : 0), used, foff, fstep, f->srgb, (uint8_t)fetch};

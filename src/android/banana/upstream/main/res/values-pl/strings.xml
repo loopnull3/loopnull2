@@ -231,6 +231,9 @@
     <string name="settings_updates">Aktualizacje</string>
     <string name="settings_what_s_new">Co nowego</string>
     <string name="settings_while_home_shows_a_game">Gdy ekran główny pokazuje przygotowywaną grę</string>
+    <string name="settings_update_shaders_automatically">Aktualizuj shadery automatycznie</string>
+    <string name="settings_auto_shader_update_on">Gra z nieaktualnymi shaderami aktualizuje je w tle</string>
+    <string name="settings_auto_shader_update_off">Wyłączone: strona gry aktualizuje je na żądanie</string>
     <string name="settings_xbox_button_label_swap">Zamiana etykiet przycisków Xbox</string>
     <string name="game_1_player">1 gracz</string>
     <string name="game_3d_scene">Scena 3D</string>
@@ -813,6 +816,9 @@
     <string name="home_lossless_dll_missing">" · brak Lossless.dll"</string>
     <string name="home_why">Dlaczego?</string>
     <string name="home_shaders_need_one_update">Shadery wymagają aktualizacji</string>
+    <string name="home_other_pack_has_shaders">Inny pakiet ma shadery</string>
+    <string name="home_other_pack_has_shaders_message">Pakiet tej karty nie ma shaderów dla tej wersji aplikacji. Inny pakiet gry %1$s je ma. Użyć tego pakietu dla tej karty?</string>
+    <string name="home_use_that_pack">Użyj tego pakietu</string>
     <string name="home_nup">" (.nup)"</string>
     <string name="game_applies_from_the_next_frame">Działa od następnej klatki, zapamiętane dla tej gry (to samo ustawienie co Ustawienia gry › Skaler).</string>
     <string name="game_applies_from_the_next_frame_2">Działa od następnej klatki, zapamiętane dla tej gry (to samo ustawienie co Ustawienia gry › Skalowanie ekranu).</string>
@@ -1424,4 +1430,15 @@
     <string name="settings_build_preview">Używasz wersji podglądowej (v%1$s). Wersje podglądowe mogą psuć gry. Stabilna v%2$s zastąpi ją, gdy się pojawi.</string>
     <string name="settings_build_preview_channel">Twój kanał to %1$s: gdy pojawi się stabilna v%2$s, aplikacja przeniesie Cię na nią.</string>
     <string name="settings_build_hotfix">Używasz poprawki (v%1$s): małej poprawki między wydaniami tygodniowymi. Następne wydanie tygodniowe ją zawiera.</string>
+    <string name="common_picture_size">Rozmiar obrazu</string>
+    <string name="game_lsfg_on_target">Włączone · %1$d kl./s</string>
+    <string name="game_own_follows_settings">Ta gra korzysta z Ustawień (%1$s). Zmiana tutaj będzie dotyczyć tylko tej gry.</string>
+    <string name="game_own_settings_note">To są własne ustawienia tej gry. „Domyślne z Ustawień” przywraca korzystanie z Ustawień.</string>
+    <string name="game_use_settings_default">Domyślne z Ustawień</string>
+    <string name="settings_touch_look">Wygląd sterowania na ekranie</string>
+    <string name="settings_panel_look">Wygląd panelu w grze</string>
+    <string name="settings_player_one_away">Wybrany kontroler (niepodłączony)</string>
+    <string name="home_moved_title">Aktualizacje przechodzą do nowego głównego opiekuna</string>
+    <string name="home_moved_body">Następne wydanie Banana Native będzie odtąd budowane i podpisywane przez nowego opiekuna. Instaluje się jednorazowo jako nowa aplikacja i tam będzie dostawać aktualizacje. Poprzednie wersje nadal działają. Śledź stronę projektu.</string>
+    <string name="home_moved_open">Otwórz stronę projektu</string>
 </resources>

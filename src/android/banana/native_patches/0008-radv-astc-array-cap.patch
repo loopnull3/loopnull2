@@ -1,8 +1,8 @@
 diff --git a/dm/gfx/vk_android/vka_tex.c b/dm/gfx/vk_android/vka_tex.c
-index ce37a21b..acf9416a 100644
+index 4ebecc67..6f633959 100644
 --- a/dm/gfx/vk_android/vka_tex.c
 +++ b/dm/gfx/vk_android/vka_tex.c
-@@ -2853,6 +2853,22 @@ uint32_t vka_block_reach(uint32_t w, uint32_t h, uint32_t bw, uint32_t bh, uint3
+@@ -3025,6 +3025,22 @@ uint32_t vka_block_reach(uint32_t w, uint32_t h, uint32_t bw, uint32_t bh, uint3
      return levels;
  }
  static uint32_t astc_reach_levels(const vka_img *im) { return vka_block_reach(im->w, im->h, im->f.bw, im->f.bh, im->levels); }
@@ -25,7 +25,7 @@ index ce37a21b..acf9416a 100644
  void vka_tex_feedback(vka_img *const *ims, const uint32_t *levels, int n) { g_nfb = n > 9 ? 9 : n; for (int i = 0; i < g_nfb; i++) { g_fb_im[i] = ims[i]; g_fb_lv[i] = levels[i]; } }
  static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int storage, VkFormat ovr) {
      vka_fmt f; const view_t *v = e->has_v ? &e->v : NULL;
-@@ -2875,10 +2891,13 @@ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int stor
+@@ -3047,10 +3063,13 @@ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int stor
      // road marking is a little sharper than it should be and not magenta.
      // DM_VK_ASTC_LEVEL_CAP: 0 off, 1 with any driver (default: with RADV)
      if (!storage && is_astc(im->f.vk) && (im->f.bw > 4 || im->f.bh > 4)) {
