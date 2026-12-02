@@ -16,7 +16,7 @@ public final class LoopNativeTuning {
     private LoopNativeTuning() {}
 
     /** Raised when the starting settings change, so a game takes the new ones once. */
-    private static final int VERSION = 4;
+    private static final int VERSION = 5;
     private static final long GIB = 1L << 30;
     /** An 8 GB phone reports about 7.3 to 7.6 GiB; a 12 GB one about 11. */
     private static final long EIGHT_GB_CLASS_MAX = GIB * 17 / 2;
@@ -70,6 +70,43 @@ public final class LoopNativeTuning {
 
     /** The game whose profile keeps soft textures on (game.tsv tex_soft on, Banana Native v0.3.51). */
     private static final String MARIO_KART_WORLD = "0400C3F00006E000";
+
+    private static final String OCARINA_OF_TIME = "0400486024DEC000";
+    /** Ocarina of Time's Resolution Balanced (game.tsv res_preset medium: a fixed 1280x720 scene in a 1920x1080 window) and the window of its Quality. */
+    private static final String BALANCED = "medium", QUALITY_WINDOW = "1920x1080";
+
+    /**
+     * Ocarina of Time's 3D scene on a phone above the 8 GB class: Balanced where the window Hokkaido gives is 1920x1080 and the player chose no Resolution,
+     * which starts the game at Quality, the game's own dynamic resolution. On the Galaxy S26 (RADV, log of 2026-12-01) that lowered the scene in play from
+     * 1440x810 to 854x480 ("NDSR upscaler replaced by SGSR 1: 854x480 -> 1920x1080") at 26-30 ms of GPU time a frame, while upstream measured the scene's
+     * size to be a small part of this game's GPU time (Adreno 840: Castle Town 34-37 ms at 854x480 against 38-41 at 1440x810, Kokiri Forest the same at
+     * Balanced as at Quality; dm/games/0400486024DEC000/README.md). Not measured on the S26. The preset is marked as LoopNative's: one the player picks
+     * stays theirs, and once Hokkaido's window is another size the preset is taken back, so that window applies again.
+     */
+    private static void ocarinaScene(Context c, String id) {
+        if (!OCARINA_OF_TIME.equalsIgnoreCase(id)) return;
+        String mark = "loopnative_res_preset_" + id, stored = Prefs.resPreset(c, id);
+        boolean ours = Prefs.of(c).getBoolean(mark, false);
+        if (ours && !BALANCED.equals(stored)) {   // the player picked another Resolution since
+            Prefs.of(c).edit().remove(mark).commit();
+            return;
+        }
+        if (!ours && !stored.isEmpty()) return;
+        boolean want = !eightGbClass(memTotal(c)) && QUALITY_WINDOW.equals(Prefs.gameWindow(c, id));
+        if (want == ours) return;
+        Prefs.resPreset(c, id, want ? BALANCED : null);
+        Prefs.of(c).edit().putBoolean(mark, want).commit();
+    }
+
+    /**
+     * Ocarina of Time on a phone above the 8 GB class: soft textures leave out one level with RAM saver Strong too (the Advanced row DM_VK_TEX_SOFT_LEVELS 1;
+     * Strong's own is 2), set once. A level out keeps a quarter of a texture's bytes, two a sixteenth: on the Galaxy S26 with Strong (log of 2026-12-01) 512
+     * soft textures left out 438.7 MiB and were drawn from a quarter of their size; with one level they keep half of it for about 88 MiB more at that count.
+     */
+    private static void ocarinaTextures(Context c, String id) {
+        if (!OCARINA_OF_TIME.equalsIgnoreCase(id) || eightGbClass(memTotal(c))) return;
+        if (AdvancedSettings.own(c, "DM_VK_TEX_SOFT_LEVELS", id) == null) AdvancedSettings.set(c, "DM_VK_TEX_SOFT_LEVELS", id, "1");
+    }
 
     /** Soft textures when the game's Advanced row is not set: what its profile says, and on with the RAM saver. */
     private static boolean softTexturesByDefault(Context c, String id) {
@@ -125,8 +162,10 @@ public final class LoopNativeTuning {
      * without their two finest levels, one background pipeline at a time) and less vegetation. Ocarina of Time's
      * RAM saver can leave holes in its terrain (seen on the Galaxy S26, where Hokkaido turns it off): on 8 GB the
      * game does not fit without it. Then the phone's memory class (writeMemoryClass), unless the player turned it off.
+     * Ocarina of Time's scene is checked at every start (ocarinaScene), as it follows Hokkaido's window.
      */
     static void apply(Context c, String id) {
+        ocarinaScene(c, id);
         String key = "loopnative_settings_" + id;
         int had = Prefs.of(c).getInt(key, 0);
         if (had >= VERSION) return;
@@ -140,6 +179,7 @@ public final class LoopNativeTuning {
             String limit = AdvancedSettings.own(c, "DM_VK_IMG_LIMIT_MB", id);
             if ("1024".equals(limit) || "768".equals(limit)) AdvancedSettings.set(c, "DM_VK_IMG_LIMIT_MB", id, null);
         }
+        if (had < 5) ocarinaTextures(c, id);
         dropReportedTotal(c, id);
         if (memoryClass(c, id)) writeMemoryClass(c, id, true);
         Prefs.of(c).edit().putInt(key, VERSION).commit();

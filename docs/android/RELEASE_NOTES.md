@@ -95,6 +95,10 @@ the Galaxy S26 / S26+ with Exynos 2600 (Xclipse 960, 12 GB).
   phone Auto then starts games on the pack whose profile asks for more RAM (Mario Kart World).
 - **Auto by phone:** the pack only where the profile's required RAM fits and, on Xclipse, a RADV
   driver is installed; Ocarina of Time on the Galaxy S26 with RADV.
+- **Ocarina of Time looks sharper on phones above 8 GB** (not yet run on a phone): it starts at
+  Resolution **Balanced**, a fixed 1280x720 3D scene, where the game's own dynamic resolution fell
+  to 854x480 in play on an S26 for little GPU time saved; a Resolution you choose stays. With RAM
+  saver: Strong its textures keep half their size instead of a quarter (about 90 MB more).
 - Game properties › **LoopNative Pack options**, **Import a Banana Native pack**, **Build all
   shaders now**.
 - **Diagnostic switches** (in LoopNative Pack options): Banana Native switches for one game, to
