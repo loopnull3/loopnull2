@@ -16,7 +16,7 @@ public final class LoopNativeTuning {
     private LoopNativeTuning() {}
 
     /** Raised when the starting settings change, so a game takes the new ones once. */
-    private static final int VERSION = 5;
+    private static final int VERSION = 6;
     private static final long GIB = 1L << 30;
     /** An 8 GB phone reports about 7.3 to 7.6 GiB; a 12 GB one about 11. */
     private static final long EIGHT_GB_CLASS_MAX = GIB * 17 / 2;
@@ -61,10 +61,15 @@ public final class LoopNativeTuning {
      * then takes one 7.04 GiB block from it: with 5632 MiB reported the heap was 3.97 GiB, the block was refused and
      * the game crashed in nnMain (a write to 0x10 at main+0x5dd3ac, Galaxy S26). It fits from 8773 MiB up, so the
      * report saves that game nothing. The key stays what upstream made it: a value measured for one game.
+     *
+     * The 8 GB class also spreads a texture cache prune over frames (DM_VK_PRUNE_MS 3: at most 3 ms of the replay thread a frame). Strong caps the cache
+     * at a sixth of RAM, so it reaches its limit often, and a prune made in one call held a frame for 0.8-1.2 s once a lap: Mario Kart World on an AYN
+     * Odin 2 (Snapdragon 8 Gen 2, the Flip5's chip; Turnip, aarch64 Linux). With 3, no frame was held in two races (docs/reference/memory.md "A texture
+     * cache prune that holds one frame for a second"). Not measured on Android or on Qualcomm's driver.
      */
-    private static final String[] MEMORY_CLASS_ROWS = {"DM_VK_PLACE_PART_MB"};
-    private static final String[] TWELVE_GB_VALUES = {"256"};
-    private static final String[] EIGHT_GB_VALUES = {"256"};
+    private static final String[] MEMORY_CLASS_ROWS = {"DM_VK_PLACE_PART_MB", "DM_VK_PRUNE_MS"};
+    private static final String[] TWELVE_GB_VALUES = {"256", null};
+    private static final String[] EIGHT_GB_VALUES = {"256", "3"};
     /** The profile with low-RAM keys of its own for the 12 GB class (Banana Native v0.3.51). */
     private static final String FIRE_EMBLEM = "04007EF01F8AE000";
 
@@ -106,6 +111,18 @@ public final class LoopNativeTuning {
     private static void ocarinaTextures(Context c, String id) {
         if (!OCARINA_OF_TIME.equalsIgnoreCase(id) || eightGbClass(memTotal(c))) return;
         if (AdvancedSettings.own(c, "DM_VK_TEX_SOFT_LEVELS", id) == null) AdvancedSettings.set(c, "DM_VK_TEX_SOFT_LEVELS", id, "1");
+    }
+
+    /**
+     * Mario Kart World on the 8 GB class starts at Frame rate cap 30, set once; a cap the player chose stays. Its races are recording-bound on the CPU
+     * (upstream: the replay's recording, not the GPU, sets the frame) and run 23.6-30 fps on an Adreno 740 (Tab S9, issue #215), so the game's own
+     * controller switches between one and two 1/60 s steps frame by frame. At 30 the host holds the game's own 30 fps mode: two steps a frame at full
+     * speed (hle_fpslock.c steps_tick), and the replay thread idles part of each frame instead of running at the clocks heat leaves it. Not measured on
+     * a Flip5.
+     */
+    private static void marioKartCap(Context c, String id) {
+        if (!MARIO_KART_WORLD.equalsIgnoreCase(id) || !eightGbClass(memTotal(c)) || Prefs.ownFpsCap(c, id)) return;
+        Prefs.fpsCap(c, id, 30);
     }
 
     /** Soft textures when the game's Advanced row is not set: what its profile says, and on with the RAM saver. */
@@ -180,6 +197,7 @@ public final class LoopNativeTuning {
             if ("1024".equals(limit) || "768".equals(limit)) AdvancedSettings.set(c, "DM_VK_IMG_LIMIT_MB", id, null);
         }
         if (had < 5) ocarinaTextures(c, id);
+        if (had < 6) marioKartCap(c, id);
         dropReportedTotal(c, id);
         if (memoryClass(c, id)) writeMemoryClass(c, id, true);
         Prefs.of(c).edit().putInt(key, VERSION).commit();

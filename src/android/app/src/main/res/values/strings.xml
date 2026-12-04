@@ -1198,7 +1198,7 @@
     <string name="banana_option_soft_textures">Soft textures</string>
     <string name="banana_option_soft_textures_description">Large textures at a lower resolution, so the game needs less memory. Textures look softer up close. Mario Kart World has it on by default.</string>
     <string name="loopnative_option_memory_class">Memory class (12 GB / 8 GB phones)</string>
-    <string name="loopnative_option_memory_class_description">On phones below the 16 GB the pack engine is tested on: the game\'s memory pools are placed in 256 MB parts instead of whole, which keeps less of them in RAM at once. Off: placed whole.</string>
+    <string name="loopnative_option_memory_class_description">On phones below the 16 GB the pack engine is tested on: the game\'s memory pools are placed in 256 MB parts instead of whole, which keeps less of them in RAM at once. On 8 GB phones the texture cache is also cleaned up over several frames, so the game does not stop for a second each time. Off: placed whole.</string>
     <string name="banana_environment">Diagnostic switches</string>
     <string name="banana_environment_description">Banana Native switches for this game on the pack engine, one KEY=VALUE a line. From its next start they win over every other setting, and the log lists each one as an [adv] line. For testing: leave it empty otherwise.</string>
     <string name="banana_environment_clear">Clear</string>

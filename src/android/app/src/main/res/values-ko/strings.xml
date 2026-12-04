@@ -786,7 +786,7 @@
     <string name="banana_option_soft_textures">부드러운 텍스처</string>
     <string name="banana_option_soft_textures_description">큰 텍스처를 낮은 해상도로 써서 메모리를 줄입니다. 가까이서 보면 텍스처가 흐릿합니다. 마리오카트 월드는 기본으로 켜져 있습니다.</string>
     <string name="loopnative_option_memory_class">메모리 등급 (12GB / 8GB 휴대폰)</string>
-    <string name="loopnative_option_memory_class_description">팩 엔진이 테스트된 16GB보다 작은 휴대폰에서 게임의 메모리 풀을 통째가 아니라 256MB 단위로 배치해, 한 번에 RAM에 올라가는 양을 줄입니다. 끄면 통째로 배치합니다.</string>
+    <string name="loopnative_option_memory_class_description">팩 엔진이 테스트된 16GB보다 작은 휴대폰에서 게임의 메모리 풀을 통째가 아니라 256MB 단위로 배치해, 한 번에 RAM에 올라가는 양을 줄입니다. 8GB 휴대폰에서는 텍스처 캐시 정리도 여러 프레임에 나눠서 해, 정리할 때마다 게임이 1초씩 멈추지 않습니다. 끄면 통째로 배치합니다.</string>
     <string name="banana_environment">진단 스위치</string>
     <string name="banana_environment_description">팩 엔진에서 이 게임에 줄 Banana Native 스위치입니다. 한 줄에 KEY=VALUE 하나씩 적습니다. 다음 실행부터 다른 모든 설정보다 우선하며, 로그에 [adv] 줄로 남습니다. 테스트용이므로 평소에는 비워 두세요.</string>
     <string name="banana_environment_clear">지우기</string>

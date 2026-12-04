@@ -99,6 +99,9 @@ the Galaxy S26 / S26+ with Exynos 2600 (Xclipse 960, 12 GB).
   Resolution **Balanced**, a fixed 1280x720 3D scene, where the game's own dynamic resolution fell
   to 854x480 in play on an S26 for little GPU time saved; a Resolution you choose stays. With RAM
   saver: Strong its textures keep half their size instead of a quarter (about 90 MB more).
+- **Galaxy Z Flip5 (8 GB class)** (not yet run on a phone): Mario Kart World starts at a 30 fps cap, the game's own 30 fps mode at
+  full speed, as its races run below 60 on this chip (23.6-30 fps on the same GPU upstream); a cap you choose stays. The texture
+  cache is cleaned up over several frames instead of stopping the game for about a second each time.
 - Game properties › **LoopNative Pack options**, **Import a Banana Native pack**, **Build all
   shaders now**.
 - **Diagnostic switches** (in LoopNative Pack options): Banana Native switches for one game, to
