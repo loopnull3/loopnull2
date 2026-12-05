@@ -31,6 +31,13 @@ interface NativeEngineUi {
     fun closeGame(context: Context, titleId: String)
 
     /**
+     * Why Banana Native's game process ended when the player did not stop it (Android's reason, such as running out
+     * of memory) as {title, message, details for the log}, or null. Told once. Blocks up to about 6 s while Android
+     * writes its exit info: call it off the main thread.
+     */
+    fun unexpectedEnd(context: Context): Array<String>?
+
+    /**
      * Puts a pack that Banana Native's own app exported ([source]: its zip) into Hokkaido's packs for [titleId],
      * checked against the game in [dumpPath]. Null when it is in, else why not. Blocks: call it off the main thread.
      */

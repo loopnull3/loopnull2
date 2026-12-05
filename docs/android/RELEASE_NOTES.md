@@ -102,6 +102,8 @@ the Galaxy S26 / S26+ with Exynos 2600 (Xclipse 960, 12 GB).
 - **Galaxy Z Flip5 (8 GB class)** (not yet run on a phone): Mario Kart World starts at a 30 fps cap, the game's own 30 fps mode at
   full speed, as its races run below 60 on this chip (23.6-30 fps on the same GPU upstream); a cap you choose stays. The texture
   cache is cleaned up over several frames instead of stopping the game for about a second each time.
+- **Why a game closed:** when a LoopNative Pack game closes without being stopped, the main screen says why, as Banana Native's
+  own launcher does (for example that Android closed it because the phone ran out of memory), and the log keeps the reason.
 - Game properties › **LoopNative Pack options**, **Import a Banana Native pack**, **Build all
   shaders now**.
 - **Diagnostic switches** (in LoopNative Pack options): Banana Native switches for one game, to

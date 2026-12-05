@@ -48,6 +48,8 @@ class BananaLauncher : NativeEngineUi {
 
     override fun closeGame(context: Context, titleId: String) = HokkaidoBridge.closeGame(context, titleId)
 
+    override fun unexpectedEnd(context: Context): Array<String>? = HokkaidoBridge.unexpectedEnd(context)
+
     override fun status(titleId: String): String? = HokkaidoBridge.status(titleId)
 
     override fun requiredRamGib(titleId: String): Double = HokkaidoBridge.requiredRamGib(titleId)

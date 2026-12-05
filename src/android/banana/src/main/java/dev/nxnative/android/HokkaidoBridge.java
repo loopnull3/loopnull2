@@ -19,6 +19,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Hokkaido runs Banana Native as an engine behind its own UI: what a game needs before it plays, preparing it
@@ -536,6 +537,37 @@ public final class HokkaidoBridge {
             // no record: an unknown game
         }
         return new String[] {title == null ? "" : title, name == null ? "" : name};
+    }
+
+    /**
+     * Why Banana Native's game process ended when the player did not stop it: {title, message, details for the log}, or
+     * null when there is nothing to tell or the game still runs. Banana Native's own launcher tells this when it comes
+     * back (ExitWatch.resume), from the run's exit record and Android's exit info; Hokkaido's screens start games without
+     * that launcher, so a game Android closed for memory said nothing, and its log just stops. Told once (ExitWatch.shown).
+     * Waits up to about 6 s for Android's exit info, as that launcher does: call it off the main thread.
+     */
+    public static String[] unexpectedEnd(Context c) {
+        Map<String, String> rec = ExitWatch.read(c);
+        if (!ExitNotice.pending(rec)) return null;
+        int pid = -1;
+        try {
+            pid = Integer.parseInt(rec.getOrDefault("pid", ""));
+        } catch (NumberFormatException e) {
+            // a record without a pid: told from the record and the log alone
+        }
+        if (pid > 0 && ExitWatch.alive(c, pid)) return null;
+        ExitWatch.End end = null;
+        for (int i = 0; i < 4 && end == null; i++) {
+            end = ExitWatch.end(c, rec, i < 3);
+            if (end == null && i < 3) {
+                try { Thread.sleep(2000); } catch (InterruptedException e) { return null; }
+            }
+        }
+        ExitWatch.shown(c);
+        if (end == null) return null;
+        String details = rec.getOrDefault("title", "?") + ": Android's exit reason " + end.reason + ", status " + end.status
+                + (end.background ? ", in the background" : "") + (end.desc == null ? "" : ", \"" + end.desc + "\"") + "; " + end.why;
+        return new String[] {ExitNotice.TITLE(), ExitNotice.message(rec.get("name"), end.why), details};
     }
 
     /** Closes Banana Native's game process when it holds this game (its save is about to change under it). */

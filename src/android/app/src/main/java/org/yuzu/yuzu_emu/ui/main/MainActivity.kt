@@ -54,6 +54,7 @@ import org.yuzu.yuzu_emu.features.settings.model.BooleanSetting
 import org.yuzu.yuzu_emu.YuzuApplication
 import org.yuzu.yuzu_emu.updater.APKDownloader
 import org.yuzu.yuzu_emu.updater.APKInstaller
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -357,6 +358,38 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
         ThemeHelper.setCorrectTheme(this)
         super.onResume()
         applyFullscreenPreference()
+        tellPackGameEnd()
+    }
+
+    private var checkingPackGameEnd = false
+
+    /**
+     * A pack game that closed without the player stopping it: Android's reason (running out of memory above all) in a
+     * dialog and in the log, once. Banana Native's own launcher tells it; games started from here did not.
+     */
+    private fun tellPackGameEnd() {
+        if (checkingPackGameEnd || !GameEngine.isPackAvailable) {
+            return
+        }
+        checkingPackGameEnd = true
+        lifecycleScope.launch {
+            val end = withContext(Dispatchers.IO) {
+                GameEngine.unexpectedPackEnd(applicationContext)?.also {
+                    if (it.size >= 3) {
+                        Log.info("[LoopNative Pack] The game ended without a stop: ${it[2]}")
+                    }
+                }
+            }
+            checkingPackGameEnd = false
+            if (end == null || end.size < 3 || isFinishing || isDestroyed) {
+                return@launch
+            }
+            MaterialAlertDialogBuilder(this@MainActivity)
+                .setTitle(end[0])
+                .setMessage(end[1])
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

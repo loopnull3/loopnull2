@@ -47,6 +47,13 @@ object GameEngine {
     /** Whether this build carries the pack engine (the mainline flavor). */
     val isPackAvailable: Boolean get() = pack != null
 
+    /**
+     * Why the pack engine's last game closed when the player did not stop it ({title, message, log details}), or null.
+     * Blocks up to about 6 s: call it off the main thread.
+     */
+    fun unexpectedPackEnd(context: Context): Array<String>? =
+        runCatching { pack?.unexpectedEnd(context) }.getOrNull()
+
     /** What the pack engine's application class did in every process (PickedNup). */
     fun installEmbedded(context: Context) {
         runCatching { pack?.install(context) }
